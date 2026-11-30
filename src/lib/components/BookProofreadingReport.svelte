@@ -26,6 +26,10 @@
   export let disabled = false;
   /** Proofread this book: the dashboard opens the one-book dialog. */
   export let onProofread: () => void = () => {};
+  /** The toolkit's workbook for this book, when the shown report has one. Bound
+   *  by the dashboard: the card's head carries this report's buttons (Open
+   *  workbook, Export this book), and they call exportBook and openWorkbook. */
+  export let workbook = "";
 
   const SEVERITIES = ["High", "Medium", "Low"] as const;
 
@@ -64,6 +68,7 @@
   $: wantKey = recorded && !reading ? `${id}|${recorded.completedAt ?? ""}` : "";
   $: if (wantKey && wantKey !== loadedKey) void loadRows(wantKey, id);
   $: if (!recorded && loadedKey) { loadedKey = ""; rows = null; ++rowsTicket; }
+  $: workbook = recorded && !reading ? rows?.files.workbook ?? "" : "";
 
   async function loadRows(key: string, book: string): Promise<void> {
     loadedKey = key;
@@ -82,7 +87,7 @@
     }
   }
 
-  async function exportBook(): Promise<void> {
+  export async function exportBook(): Promise<void> {
     if (exporting) return;
     exporting = true;
     notice = "";
@@ -96,10 +101,10 @@
     }
   }
 
-  async function open(path: string | undefined): Promise<void> {
-    if (!path) return;
+  export async function openWorkbook(): Promise<void> {
+    if (!workbook) return;
     try {
-      await bridge.openPath(path);
+      await bridge.openPath(workbook);
     } catch (e) {
       rowsError = e instanceof Error ? e.message : String(e);
     }
@@ -156,7 +161,7 @@
           <div class="tile {tone(severity)}"><span class="value">{(recorded.bySeverity?.[severity] ?? 0).toLocaleString()}</span><span class="label">{severity}</span></div>
         {/each}
       </div>
-      <ProofreadingBookFindings book={recorded} {rows} loading={rowsLoading} {exporting} showName={false} onExport={exportBook} onOpen={open} />
+      <ProofreadingBookFindings book={recorded} {rows} loading={rowsLoading} head={false} />
       {#if $proofreadingRecord?.note}<p class="foot">{$proofreadingRecord.note}</p>{/if}
     {:else if awaiting}
       <p class="empty">Loading the findings…</p>

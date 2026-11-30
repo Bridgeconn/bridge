@@ -8,7 +8,7 @@
 // otherwise: the performance contract's "zero pollers awake when idle".
 import { get, writable } from "svelte/store";
 import { bridge } from "./api/bridgeClient";
-import type { ProofreadingReport, ProofreadingSnapshot } from "./types/proofreading";
+import type { ProofreadingReport, ProofreadingReportBook, ProofreadingSnapshot } from "./types/proofreading";
 
 export const POLL_MS = 1000;
 const ACTIVE = new Set(["queued", "running", "cancelling"]);
@@ -121,6 +121,27 @@ export async function exportProofreadingFindings(projectName: string, bookId = "
   const format = path.toLowerCase().endsWith(".tsv") ? "tsv" : "csv";
   const written = await bridge.proofreadingExport(path, format, bookId ? [bookId] : null);
   return `Exported ${written.rows.toLocaleString()} findings to ${written.path}`;
+}
+
+/** One book's recorded run in a few sentences, for the info icon beside the
+ *  book's name: how much was found, when it was read, against what and by
+ *  which model, what of the reader's answer was not kept, and the toolkit's
+ *  own notes. One string: a hint shows plain text. */
+export function proofreadingRunDetails(book: ProofreadingReportBook): string {
+  const findings = book.findings ?? 0;
+  const run = [
+    `${findings.toLocaleString()} ${findings === 1 ? "finding" : "findings"}`,
+    book.completedAt ? `read ${new Date(book.completedAt).toLocaleString()}` : "",
+    book.reference ? `against ${book.reference}` : "",
+    book.model ?? "",
+  ].filter(Boolean).join(" · ");
+  const lines = [
+    `${run}.`,
+    `The reader reported ${book.reported ?? 0}; ${book.unplaced ?? 0} not found in the text and ${book.overlapping ?? 0} overlapping another were not kept.`,
+  ];
+  if (book.hasReference === false) lines.push("No reference text was available for this book.");
+  lines.push(...(book.notes ?? []));
+  return lines.join(" ");
 }
 
 /** "1.2k", "3.4M": a token count for a status line. */

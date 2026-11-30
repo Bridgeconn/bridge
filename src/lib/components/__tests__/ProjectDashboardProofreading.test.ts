@@ -170,6 +170,9 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     const card = screen.getByRole("main", { name: "Proofreading report" });
     expect(within(card).getByText("Proofreading Ruth…")).toBeInTheDocument();
     expect(within(card).getByText(/Staging the books · 3 s elapsed/)).toBeInTheDocument();
+    // No report yet, so nothing in the head to export or to read about.
+    expect(within(card).queryByRole("button", { name: "Export this book" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "About this reading" })).toBeNull();
     expect(screen.queryByText("Verses needing attention")).toBeNull();
     // Nothing else may start meanwhile.
     expect(within(row("MAT")).getByRole("button", { name: "Proofread" })).toBeDisabled();
@@ -213,10 +216,20 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     await waitFor(() => expect(api.proofreadingRows).toHaveBeenCalledWith("rut"));
     expect(await within(card).findByText("ആദ്യം")).toBeInTheDocument();
     expect(within(card).getByText("ആദിയിൽ")).toBeInTheDocument();
-    expect(within(card).getByText(/^3 findings · read .* · against esv · gpt-test$/)).toBeInTheDocument();
+    // What the run recorded is behind the info icon in the card's head, with
+    // the report's buttons; the card's body is the counts and the table.
+    const about = within(card).getByRole("button", { name: "About this reading" });
+    await fireEvent.mouseEnter(about);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      /^3 findings · read .* · against esv · gpt-test\. The reader reported 4; 1 not found in the text and 0 overlapping another were not kept\.$/);
+    await fireEvent.mouseLeave(about);
+    expect(within(card).queryByText(/The reader reported/)).toBeNull();
+    const head = card.querySelector(".card-head") as HTMLElement;
+    expect(within(head).getByRole("button", { name: "Export this book" })).toBeEnabled();
+    expect(within(head).getByRole("button", { name: "Proofread again" })).toBeEnabled();
+    expect(card.querySelector(".card-body")?.querySelector("button")).toBeNull();
     // The card body is not the progress meter's ".fill" bar: that name gave it the bar's colour.
     expect(card.querySelector(".card-body")?.classList.contains("fill")).toBe(false);
-    expect(within(card).getByText(/The reader reported 4; 1 could not be found in the text/)).toBeInTheDocument();
     expect(within(card).getByText("3 of 3")).toBeInTheDocument();
     expect(within(card).getByText("Every row is a proposal. No Scripture was changed.")).toBeInTheDocument();
     // Only this book: no list of the other books, as the dialog has.
@@ -229,7 +242,7 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     await waitFor(() => expect(api.proofreadingExport).toHaveBeenCalledWith("C:/out/rut.csv", "csv", ["rut"]));
     expect(api.pickSavePath).toHaveBeenCalledWith("IRV-Malayalam-RUT-proofreading.csv");
     expect(await within(card).findByText(/Exported 3 findings to C:\/out\/rut\.csv/)).toBeInTheDocument();
-    await fireEvent.click(within(card).getByRole("button", { name: "Open workbook" }));
+    await fireEvent.click(within(head).getByRole("button", { name: "Open workbook" }));
     expect(api.openPath).toHaveBeenCalledWith("C:/out/RUT/RUT_QA_Report.xlsx");
 
     // Viewing never starts a reading and never opens the book.

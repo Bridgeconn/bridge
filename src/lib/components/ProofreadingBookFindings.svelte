@@ -1,19 +1,25 @@
 <script lang="ts">
-  /** One book's proofreading findings (#505, shared since #528): what the
-   *  run recorded for the book, the filters and the table. Two hosts: the
-   *  report dialog, beside its list of books, and the dashboard's report card
-   *  for a single book. Pure display: the host fetches the rows and does the
-   *  export and the opening of a file. Reading only, as the report is. */
+  /** One book's proofreading findings (#505, shared since #528): the filters
+   *  and the table, under a head that names the book. Two hosts: the report
+   *  dialog, beside its list of books, and the dashboard's report card for a
+   *  single book, which has the name and the buttons in its own head and
+   *  asks for none here. What the run recorded for the book (when, against
+   *  what, what was not kept) is behind the info icon, not a paragraph. Pure
+   *  display: the host fetches the rows and does the export and the opening
+   *  of a file. Reading only, as the report is. */
+  import UiIcon from "./UiIcon.svelte";
+  import { tooltip } from "../tooltip";
+  import { proofreadingRunDetails } from "../proofreading";
   import type { ProofreadingReportBook, ProofreadingRow, ProofreadingRows } from "../types/proofreading";
 
   export let book: ProofreadingReportBook;
   export let rows: ProofreadingRows | null = null;
   export let loading = false;
   export let exporting = false;
-  /** False where the host already names the book in its own heading. */
-  export let showName = true;
-  export let onExport: () => void;
-  export let onOpen: (path: string | undefined) => void;
+  /** False where the host names the book and carries the buttons in its own head. */
+  export let head = true;
+  export let onExport: () => void = () => {};
+  export let onOpen: (path: string | undefined) => void = () => {};
 
   const SEVERITIES = ["High", "Medium", "Low"] as const;
 
@@ -33,15 +39,6 @@
     && (!needle || [row.original, row.suggested, row.explanation, row.referenceNote, `${row.chapter}:${row.verse}`]
       .some((text) => text.toLowerCase().includes(needle))));
 
-  // Joined here, not in the markup: the space that opens an {#if} block is
-  // dropped, which printed "3 findings· read ..." (#528).
-  $: readLine = [
-    `${(book.findings ?? 0).toLocaleString()} ${book.findings === 1 ? "finding" : "findings"}`,
-    book.completedAt ? `read ${new Date(book.completedAt).toLocaleString()}` : "",
-    book.reference ? `against ${book.reference}` : "",
-    book.model ?? "",
-  ].filter(Boolean).join(" · ");
-
   function place(row: ProofreadingRow): string {
     return row.chapter.toLowerCase() === "intro" ? "Intro" : `${row.chapter}:${row.verse}`;
   }
@@ -52,23 +49,20 @@
 </script>
 
 <div class="findings">
-  <div class="book-head">
-    <div>
-      {#if showName}<h3>{book.bookName || book.bookId.toUpperCase()}</h3>{/if}
-      <p class="muted">{readLine}</p>
-      <p class="muted">
-        The reader reported {book.reported ?? 0}; {book.unplaced ?? 0} could not be found in the text and {book.overlapping ?? 0} overlapped another, so they were not kept.
-        {#if book.hasReference === false}No reference text was available for this book.{/if}
-        {#each book.notes ?? [] as line}{" "}{line}{/each}
-      </p>
+  {#if head}
+    <div class="book-head">
+      <div class="book-name">
+        <h3>{book.bookName || book.bookId.toUpperCase()}</h3>
+        <button type="button" class="about" aria-label="About this reading" use:tooltip={proofreadingRunDetails(book)}><UiIcon name="info" /></button>
+      </div>
+      <div class="book-actions">
+        {#if rows?.files.workbook}
+          <button type="button" class="ui-btn small" on:click={() => onOpen(rows?.files.workbook)}>Open workbook</button>
+        {/if}
+        <button type="button" class="ui-btn small" disabled={exporting} on:click={onExport}>Export this book</button>
+      </div>
     </div>
-    <div class="book-actions">
-      {#if rows?.files.workbook}
-        <button type="button" class="ui-btn small" on:click={() => onOpen(rows?.files.workbook)}>Open workbook</button>
-      {/if}
-      <button type="button" class="ui-btn small" disabled={exporting} on:click={onExport}>Export this book</button>
-    </div>
-  </div>
+  {/if}
   <div class="filters">
     <select bind:value={severity} aria-label="Severity">
       <option value="">Every severity</option>
@@ -120,7 +114,12 @@
   .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--border); color: var(--text-2); font-size: var(--fs-3xs); font-weight: 600; white-space: nowrap; }
   .pill.danger { background: var(--danger-bg); color: var(--danger); }
   .pill.warning { background: var(--warning-bg); color: var(--warning); }
-  .book-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+  .book-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+  .book-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .about { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-3); cursor: help; }
+  .about:hover, .about:focus-visible { background: var(--accent-bg); color: var(--accent); }
+  .about:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .about :global(svg) { width: 17px; height: 17px; }
   .book-actions { display: flex; gap: 6px; flex-shrink: 0; }
   .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
   select, input[type="search"] { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-2xs); }

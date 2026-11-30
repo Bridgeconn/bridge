@@ -28804,3 +28804,44 @@ changed). The desktop app, by me.
 **Not verified, for Joel in the desktop app.** That the card is white again in
 both states he photographed; the two close icons and the state they leave; the
 bar's line after reading one book of a project that has others read.
+
+## 2026-11-30 — #528 after Joel's second look: the paragraph behind an info icon, the buttons in the card's head
+
+Joel confirmed the white card and the close icons, and asked for less text on
+both reports.
+
+**The big report dialog.** Under a book's name stood two lines: what was found,
+when, against what and by which model, then what of the reader's answer was not
+kept and the toolkit's notes. They are now behind an info icon beside the name
+("About this reading"), the pattern the alignment screens use: a hint on hover
+or focus. Open workbook and Export this book stay where they were.
+
+**The one-book report in the dashboard card.** The same two lines and Export
+this book are gone from the card's body, which is now the four counts, the
+filters and the table. The card's head carries them, left of Proofread again
+and the close icon: the info icon, Open workbook when the run wrote one, and
+Export this book, each an icon with a hint like the head's other buttons. None
+of the three is shown while the book is being read.
+
+**How.** `proofreadingRunDetails()` in `proofreading.ts` writes the words once
+for both places, a little shorter than the paragraph was ("0 not found in the
+text and 4 overlapping another were not kept"); it claims nothing the old lines
+did not. `ProofreadingBookFindings` takes `head` (was `showName`): the dialog
+keeps its head, the card asks for none. `BookProofreadingReport` exports
+`exportBook()` and `openWorkbook()` and binds `workbook` out, so the logic
+stays in it and the dashboard's head only calls in. `UiIcon` has a `workbook`
+glyph (a small table).
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 149
+files, 1538 tests passed; the dialog's and the card's tests now read the words
+from the hint, and the card's asserts its body holds no button. `npm run build`
+passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me.
+
+**Not verified, for Joel in the desktop app.** The info icon beside the name in
+the dialog and its hint (how it sits, whether the text is easy to read at the
+hint's 320px width); the five icons in the card's head beside a long book name
+at 1366x768; the new workbook glyph, which only shows for a book whose run
+wrote a workbook.

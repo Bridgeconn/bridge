@@ -11,7 +11,7 @@
   import { tooltip } from "../tooltip";
   import { collectionQa } from "../collectionQa";
   import {
-    proofreading, proofreadingRecord, proofreadingRunning, startProofreading,
+    proofreading, proofreadingRecord, proofreadingRunDetails, proofreadingRunning, startProofreading,
   } from "../proofreading";
   import { checkingProgress } from "../stores";
   import { onDestroy } from "svelte";
@@ -123,6 +123,13 @@
   $: proofReadingId = proofActive ? ($proofreading?.books.find((book) => book.state === "running")?.bookId ?? "").toLowerCase() : "";
   $: if (!proofActive && !proofStarting && proofStartedId) proofStartedId = "";
   $: proofBook = proofViewId ? books.find((book) => (book.bookId ?? "").toLowerCase() === proofViewId) : undefined;
+  // The shown book's recorded run, when it has one and is not being read just
+  // now: what the card's head offers (about, workbook, export) is about it.
+  $: proofRecord = proofViewId && !(proofActive && (proofViewId === proofReadingId || proofViewId === proofStartedId))
+    ? [proofByBook.get(proofViewId)].find((book) => book?.state === "done") : undefined;
+  /** The report in the card: its export and its workbook are called from the card's head. */
+  let proofCard: BookProofreadingReport | undefined;
+  let proofWorkbook = "";
   // A book being opened or a check job of this dashboard keeps the card: both
   // carry a Cancel or a wait that must stay in sight.
   $: proofShown = Boolean(proofBook) && !openingPath && !jobRunning;
@@ -151,6 +158,7 @@
   function closeProofreading(): void {
     proofViewId = "";
     proofError = "";
+    proofWorkbook = "";
   }
   /** The row's View QA report: the card goes back to the QA report. */
   function previewBook(path: string): void {
@@ -573,6 +581,18 @@
             </span>
           </div>
           <div class="report-actions">
+            {#if proofRecord}
+              <button type="button" class="ui-icon-btn about" aria-label="About this reading"
+                use:tooltip={proofreadingRunDetails(proofRecord)}><UiIcon name="info" /></button>
+              {#if proofWorkbook}
+                <button type="button" class="ui-icon-btn primary" aria-label="Open workbook"
+                  use:tooltip={"Open the workbook the proofreading toolkit wrote for this book"}
+                  on:click={() => void proofCard?.openWorkbook()}><UiIcon name="workbook" /></button>
+              {/if}
+              <button type="button" class="ui-icon-btn primary" aria-label="Export this book"
+                use:tooltip={"Save this book's findings as a CSV file"}
+                on:click={() => void proofCard?.exportBook()}><UiIcon name="export" /></button>
+            {/if}
             {#if proofByBook.get(proofViewId)?.state === "done"}
               <button type="button" class="ui-icon-btn success" aria-label="Proofread again" disabled={busy}
                 use:tooltip={busy ? "A check or a proofreading run is already running" : `Proofread ${bookLabel(proofBook)} again. It asks first: a reading uses AI tokens`}
@@ -640,7 +660,8 @@
         </div>
       {:else if proofShown && proofBook}
         {#key proofViewId}
-          <BookProofreadingReport bookId={proofViewId} bookName={bookLabel(proofBook)} {projectName} error={proofError}
+          <BookProofreadingReport bind:this={proofCard} bind:workbook={proofWorkbook} bookId={proofViewId}
+            bookName={bookLabel(proofBook)} {projectName} error={proofError}
             disabled={busy} onProofread={() => askProofread(proofBook, false)} />
         {/key}
       {:else if job && jobEnded}
@@ -955,6 +976,7 @@
   .built-at { color: var(--text-3); font-size: var(--fs-3xs); white-space: nowrap; }
   .report-actions { display: flex; align-items: center; gap: 4px; }
   .ui-icon-btn.rebuild { color: var(--accent); }
+  .ui-icon-btn.about { cursor: help; }
   .report-state.job { max-width: 640px; width: 100%; }
   .job-head { display: flex; align-items: center; gap: 12px; }
   .job-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

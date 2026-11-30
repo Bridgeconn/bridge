@@ -301,7 +301,15 @@ describe("ProofreadingPanel", () => {
     expect(within(dialog).getByText("not read")).toBeInTheDocument();
     expect(await within(dialog).findByText("ആദ്യം")).toBeInTheDocument();
     expect(within(dialog).getByText("ആദിയിൽ")).toBeInTheDocument();
-    expect(within(dialog).getByText(/The reader reported 4; 1 could not be found in the text/)).toBeInTheDocument();
+    // #528: what the run recorded for the book is behind the info icon
+    // beside its name, not a paragraph under it.
+    const about = within(dialog).getByRole("button", { name: "About this reading" });
+    await fireEvent.mouseEnter(about);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      /^3 findings · read .* · against esv · gpt-test\. The reader reported 4; 1 not found in the text and 0 overlapping another were not kept\.$/);
+    await fireEvent.mouseLeave(about);
+    expect(within(dialog).queryByText(/The reader reported/)).toBeNull();
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Ruth" })).toBeInTheDocument();
     expect(within(dialog).getByText("3 of 3")).toBeInTheDocument();
     expect(within(dialog).getByText("Intro")).toBeInTheDocument();
 
