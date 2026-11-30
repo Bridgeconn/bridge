@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import csv
 import json
+import threading
+import time
 
 import pytest
 
@@ -423,4 +425,70 @@ def test_a_decision_needs_a_finding_of_the_open_book_and_one_of_the_two_words(tm
     assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rejected"] == []
     # A rejection of a finding that has since gone can still be taken back.
     assert call(engine, "proofreading.decide", {"findingId": "no-such-finding", "decision": "restored"})["success"]
+
+
+def test_a_cancel_does_not_wait_for_the_request_in_hand(tmp_path, collection):
+    """#528: one request to the reader can take minutes and cannot be stopped,
+    and a cancel used to wait for it. The run now stops at once: the answer is
+    no longer waited for and is dropped when it comes, and what the request
+    cost is still counted, once."""
+    engine = _engine(tmp_path, collection["rut"])
+    _with_reference(engine, tmp_path)
+    entered, release = threading.Event(), threading.Event()
+
+    def reader(name, instructions, text):
+        entered.set()
+        assert release.wait(60), "the test never let the request finish"
+        return _reader(name, instructions, text)
+
+    engine._ai_transport = scripted_transport(reader)
+    started = call(engine, "proofreading.start", {"books": ["rut"]})
+    assert started["success"], started
+    assert entered.wait(60), "no request was sent"
+
+    asked = time.monotonic()
+    assert call(engine, "proofreading.cancel")["success"]
+    cancelled = wait_for_proofreading(engine, started["result"]["jobId"], timeout=15)
+    waited = time.monotonic() - asked
+    assert cancelled["state"] == "cancelled"
+    assert not release.is_set(), "the run ended because the request ended, not because of the cancel"
+    assert waited < 10, f"the cancel waited {waited:.1f}s for a request it cannot stop"
+    # Nothing of the book in flight was kept, and nothing counted yet: the request is still out.
+    assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"] == []
+    assert int(engine.settings.get_ai_usage_totals().get("tokens", 0)) == 0
+
+    # The request comes back after the run is over: its cost is counted, its answer is not used.
+    release.set()
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and int(engine.settings.get_ai_usage_totals().get("tokens", 0)) == 0:
+        time.sleep(0.05)
+    assert int(engine.settings.get_ai_usage_totals().get("tokens", 0)) == 1100
+    time.sleep(0.5)
+    assert int(engine.settings.get_ai_usage_totals().get("tokens", 0)) == 1100  # counted once
+    assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"] == []
+    # And the run can be started again straight away.
+    assert _run(engine, books=["rut"])["state"] == "succeeded"
+
+
+def test_a_cancelled_second_reading_keeps_the_report_the_book_had(tmp_path, collection):
+    """A book that has a report is read again and the run is cancelled part
+    way: the report it had is still there, row for row, with its record. A
+    report is replaced only by a reading that finished."""
+    engine = _engine(tmp_path, collection["rut"])
+    _with_reference(engine, tmp_path)
+    assert _run(engine, books=["rut"])["state"] == "succeeded"
+    before = call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"]
+    assert before
+    record_before = call(engine, "proofreading.report")["result"]["books"]
+
+    def reader(name, instructions, text):
+        assert call(engine, "proofreading.cancel")["success"]
+        return _reader(name, instructions, text)
+
+    engine._ai_transport = scripted_transport(reader)
+    again = _run(engine, books=["rut"], force=True)
+    assert again["state"] == "cancelled"
+    assert [(b["bookId"], b["state"]) for b in again["books"]] == [("rut", "pending")]
+    assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"] == before
+    assert call(engine, "proofreading.report")["result"]["books"] == record_before
 

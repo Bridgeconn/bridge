@@ -33,7 +33,11 @@
   // Proofread dialog for that one book; View proofreading report once it has
   // one, which shows that book's findings in the report card in place of the
   // QA report; a spinner while it is being read. The card's Proofread again
-  // asks first, with the cost, because a reading is paid for.
+  // asks first, with the cost, because a reading is paid for. During a run of
+  // several books, however it was started, the rows say where each book is:
+  // the one being read spins, the ones waiting show a still ring, and one
+  // that is finished has its report icon at once, to be opened while the run
+  // goes on. Only starting another reading waits for the run.
 
   export let projectName: string;
   export let subtitle = "";
@@ -126,6 +130,8 @@
   /** Nothing new may start: a check, a book being opened, or a proofreading run. */
   $: busy = qaBusy || proofActive;
   $: proofReadingId = proofActive ? ($proofreading?.books.find((book) => book.state === "running")?.bookId ?? "").toLowerCase() : "";
+  /** Where each book of the run in progress is: pending, running, done, skipped or failed. */
+  $: proofRunStates = new Map(proofActive ? ($proofreading?.books ?? []).map((book) => [book.bookId.toLowerCase(), book.state]) : []);
   $: if (!proofActive && !proofStarting && proofStartedId) proofStartedId = "";
   $: proofBook = proofViewId ? books.find((book) => (book.bookId ?? "").toLowerCase() === proofViewId) : undefined;
   // The shown book's recorded run, when it has one and is not being read just
@@ -494,8 +500,10 @@
               {@const bookKey = (book.bookId ?? "").toLowerCase()}
               {@const previewed = proofShown ? bookKey === proofViewId : (!openingPath && bookKey === previewedId) || (jobRunning && qaRunningPath === book.path) || openingPath === book.path}
               {@const qa = qaByBook.get(bookKey)}
-              {@const proofDone = proofByBook.get(bookKey)?.state === "done"}
-              {@const proofSpin = proofActive && bookKey !== "" && (bookKey === proofReadingId || bookKey === proofStartedId)}
+              {@const runState = proofRunStates.get(bookKey)}
+              {@const proofSpin = proofActive && bookKey !== "" && (runState === "running" || (bookKey === proofStartedId && (runState === undefined || runState === "pending")))}
+              {@const proofDone = proofByBook.get(bookKey)?.state === "done" || runState === "done" || runState === "skipped"}
+              {@const proofQueued = !proofSpin && !proofDone && runState === "pending"}
               {@const open = expandedProgress.has(book.path)}
               {@const running = (jobRunning && qaRunningPath === book.path) || openingPath === book.path}
               <div class:missing={book.missing} class:previewed class="book-row" aria-current={previewed ? "true" : undefined}>
@@ -553,9 +561,14 @@
                   {/if}
                   {#if proofSpin}
                     <span class="ui-icon-btn running" role="status" aria-label={`Proofreading ${bookLabel(book)}`} use:tooltip={`Proofreading ${bookLabel(book)}…`}><span class="spin small" aria-hidden="true"></span></span>
+                  {:else if proofQueued}
+                    <span class="ui-icon-btn running" role="status" aria-label={`Waiting to be proofread: ${bookLabel(book)}`} use:tooltip={`${bookLabel(book)} is waiting its turn in the proofreading run`}><span class="spin small still" aria-hidden="true"></span></span>
                   {:else if !book.missing && proofDone}
+                    <!-- A report is there to be read while a run goes on with
+                         other books: only a book being opened, a check job of
+                         this dashboard or a report being built keep the card. -->
                     <button class="ui-icon-btn primary" aria-label="View proofreading report" use:tooltip={`View the proofreading report of ${bookLabel(book)}`}
-                      disabled={busy || reportLoading} on:click={() => viewProofreading(book)}><UiIcon name="proofreadReport" /></button>
+                      disabled={Boolean(openingPath) || jobRunning || reportLoading} on:click={() => viewProofreading(book)}><UiIcon name="proofreadReport" /></button>
                   {:else if !book.missing}
                     <button class="ui-icon-btn success" aria-label="Proofread" use:tooltip={busy ? "A check or a proofreading run is already running" : `Proofread ${bookLabel(book)}: the AI reads it against the reference Bible, then its report is shown`}
                       disabled={busy} on:click={() => askProofread(book, false)}><UiIcon name="proofread" /></button>
@@ -963,6 +976,8 @@
   .book-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
   .ui-icon-btn.running { cursor: default; }
   .spin.small { width: 16px; height: 16px; border-width: 2px; }
+  /* Waiting its turn in a run: the ring, still and grey. */
+  .spin.small.still { animation: none; border-color: var(--border-strong); opacity: .7; }
   .meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; margin-top: 4px; }
   .meter { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .meter-label { color: var(--text-2); font-size: var(--fs-3xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

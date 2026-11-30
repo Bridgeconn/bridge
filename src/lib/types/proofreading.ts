@@ -24,6 +24,10 @@ export interface ProofreadingBook {
   /** Groups of chapters read so far, of how many: the book's own progress. */
   chunksDone: number;
   chunksTotal: number;
+  /** #528: how far this book has got, 0 to 100, as the engine reckons it:
+   *  the parts read, the part in hand as half, and short of 100 until the
+   *  book is recorded. Absent from an engine before #528. */
+  percent?: number;
   usage: ProofreadingUsage;
   error: string | null;
   /** Why a book was skipped, or what the toolkit could not do for it. */

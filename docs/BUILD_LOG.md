@@ -29205,3 +29205,89 @@ changed in this round, so the sidecars Joel built are still current.
 reason (jsdom does not lay out, so the test checks the class, not the cut);
 the buttons' look at rest and under the pointer; the card's height now; More
 on a card whose reason is one line, where it only adds the notes.
+
+## 2026-11-30 — #528: reports during a run, a progress bar that moves, and a cancel that does not wait
+
+Two reports from the team's testing of proofreading, analysed in another
+session and checked here against the branch line by line: (1) while a book is
+being proofread, the reports of books already proofread cannot be seen; (2) the
+progress bar does not work as expected. Both were real. Joel added a third from
+his own run (cancelling takes long) and a question (does a cancelled second
+reading keep the old report), and set the plan for the first.
+
+**Reports during a run (Joel's plan).** However a run was started (a book's
+row, or the header for all, the Old or New Testament, or chosen books), the
+book list says where each book is, and a finished book's report opens while
+the run goes on.
+- The book being read spins. A book waiting its turn shows a still grey ring
+  ("Waiting to be proofread"). A book that is finished, or that has an earlier
+  report and is only waiting, has its View proofreading report icon, enabled.
+- The row's View icon was disabled by `busy`, which was meant to stop a second
+  reading from starting and caught the report too. It now waits only for what
+  really holds the card (a book being opened, a check job of this dashboard, a
+  QA report being built). Proofread and Proofread again still wait for the run.
+- `proofreading.ts` reads each book's recorded run again whenever a run
+  finishes a book (`completedBooks` rises), not only when the run stops. Until
+  now a book done an hour ago had no report icon until the last book ended.
+- The header is left as it was, as Joel asked: Pause and Cancel during a run,
+  no report button there until it ends.
+- A row of a report opened during a run still opens its verse for the open
+  book (read-only while the run lasts); for another book the switch is refused
+  with the sentence it already had.
+
+**The progress bar.** A run's percent was books finished over books in the
+run: a run of one book, the usual way to start since this branch, stood at 0
+until it ended. `proofreading_jobs.book_share` now gives the book in hand a
+share: each part read is one step, the part with the AI counts as half, and
+verifying and writing after the last part are one more, so the share moves
+while a part is being read and is short of 1 until the book is recorded. The
+run's percent is finished books plus that share; the header bar and the top
+strip follow with no change of their own. Each book of the snapshot carries
+its own `percent`, which the one-book card now draws instead of parts read
+over parts, which stood full through verifying and writing. It is progress,
+not time: parts are not equal, and "about N left" still needs one finished
+book to reckon from.
+
+**Cancel.** A cancel was noticed only between steps, and one request to the
+reader (up to three chapters, up to fifteen minutes allowed) cannot be
+stopped, so a cancel during a read waited for it: minutes. In
+`proofreading_service` the request now runs on its own thread while the run's
+thread watches the cancel flag five times a second. On a cancel the answer is
+no longer waited for: the run ends at once, the request is left to finish, its
+answer is dropped, and what it cost is still added to the usage total when it
+comes back, since the provider charges for it either way. Each call is counted
+once by whichever thread reaches it first (`count_new`, under the run's usage
+lock). What is still not interruptible: one tool call (a second or two) and
+the staging before the first book. If Bridge is closed before an abandoned
+request returns, that request's tokens are not counted.
+
+**A cancelled second reading keeps the old report.** It always did: a book's
+findings are written once, at the end of its reading, and a cancel records
+nothing. Now pinned by a test.
+
+**Run and watched.**
+- Engine: `tests/jobs/test_proofreading_jobs.py` (new, 12: the share at each
+  point of a book, and a two-book run whose percent is 12 while the first is
+  read and 83, not 100, while the second is verified) run three times, 12
+  passed each; `tests/service/test_proofreading_protocol.py`, 28 passed with
+  the two new ones (**a cancel returning while the request is still out, with
+  its cost counted once when it comes back and the run startable again; a
+  cancelled forced re-read leaving rows and record as they were**). Four Python
+  files changed, so the full suite was not run again; the earlier full run of
+  the day stands for the rest.
+- Frontend: `npm run check` 0 errors, 0 warnings; `npm run test` 154 files,
+  1593 tests passed (two new: a two-book run with the spinner, the waiting
+  ring, the record read again and a finished book's report opened mid-run; the
+  card's bar at 67%, not full, while verifying). `npm run build` passed.
+
+**Not run.** The Rust checks (no Rust file changed), the frozen-sidecar smoke
+test (**the engine changed again: the sidecars must be rebuilt**), the desktop
+app, and no real reading: the cancel was tried against a scripted provider
+that holds its answer, not against OpenAI.
+
+**Not verified, for Joel in the desktop app after `build-sidecars.ps1`.** A
+run of one book: the header bar and the top strip move. A run of several: the
+spinner, the still rings, a finished book's icon appearing without waiting for
+the run, its report opening while another book is read. Cancel during
+"Reading chapters": the run stops within a second or so. Proofread again on a
+book, cancelled: the old report is still there.

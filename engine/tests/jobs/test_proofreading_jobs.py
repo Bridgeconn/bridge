@@ -1,0 +1,90 @@
+"""The proofreading run's progress (#528): its percent follows the book being
+read, so a run of one book does not stand at 0 until it ends, and it is never
+full while a book is still being verified and written."""
+from __future__ import annotations
+
+import threading
+import time
+
+import pytest
+
+from proofreading_jobs import ProofreadingJobManager, ProofreadingJobSpec, book_share
+
+
+def _book(state: str, done: int = 0, total: int = 0) -> dict:
+    return {"state": state, "chunksDone": done, "chunksTotal": total}
+
+
+@pytest.mark.parametrize("book, share", [
+    (_book("pending", 0, 3), 0.0),          # waiting its turn
+    (_book("running", 0, 0), 0.0),          # being prepared: nothing read yet
+    (_book("running", 0, 3), 0.125),        # the first of three parts is with the AI
+    (_book("running", 1, 3), 0.375),
+    (_book("running", 2, 3), 0.625),
+    (_book("running", 3, 3), 0.75),         # every part read: verifying, then writing
+    (_book("running", 0, 1), 0.25),         # a short book is one part
+    (_book("running", 1, 1), 0.5),
+    (_book("running", 9, 3), 0.75),         # a count past the total is the total
+    (_book("done", 3, 3), 0.0),             # a finished book is a whole book, counted as one
+])
+def test_a_books_share_moves_with_its_parts_and_stays_below_one(book, share):
+    assert book_share(book) == pytest.approx(share)
+
+
+def test_a_book_of_very_many_parts_is_still_not_whole_until_it_is_recorded():
+    assert book_share(_book("running", 500, 500)) < 1
+
+
+def _wait(predicate, timeout: float = 10.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError("the run did not get there")
+
+
+def test_the_runs_percent_counts_the_book_in_hand():
+    """Two books. While the first is read the run is past 0; with the first
+    recorded and the second verified but not yet recorded it is short of 100."""
+    manager = ProofreadingJobManager()
+    step = {"rut": threading.Event(), "jon": threading.Event()}
+    at = {"rut": threading.Event(), "jon": threading.Event()}
+
+    def run_book(book, cancelled, report):
+        book_id = book["bookId"]
+        if book_id == "rut":
+            report("Reading chapter 1", 0, 1)
+        else:
+            report("Verifying every finding against the text", 2, 2)
+        at[book_id].set()
+        assert step[book_id].wait(10)
+        return {"findings": 0, "bySeverity": {}, "usage": {}, "notes": []}
+
+    spec = ProofreadingJobSpec(collection_path="/p", books=(
+        {"bookId": "rut", "bookName": "Ruth", "path": "/p/rut"},
+        {"bookId": "jon", "bookName": "Jonah", "path": "/p/jon"},
+    ))
+    started = manager.start(spec, prepare=lambda say: {}, run_book=run_book, record_run=lambda entry: None)
+    job_id = started["jobId"]
+
+    assert at["rut"].wait(10)
+    reading = manager.status(job_id)
+    # One part, in hand: a quarter of the first of two books.
+    assert reading["percent"] == 12 and reading["completedBooks"] == 0
+    assert [(b["bookId"], b["state"], b["percent"]) for b in reading["books"]] == [
+        ("rut", "running", 25), ("jon", "pending", 0)]
+
+    step["rut"].set()
+    assert at["jon"].wait(10)
+    verifying = manager.status(job_id)
+    # One book finished, and two thirds of the other: not 100 until it is recorded.
+    assert verifying["percent"] == 83 and verifying["completedBooks"] == 1
+    assert [(b["bookId"], b["state"], b["percent"]) for b in verifying["books"]] == [
+        ("rut", "done", 100), ("jon", "running", 67)]
+
+    step["jon"].set()
+    _wait(lambda: manager.status(job_id)["state"] == "succeeded")
+    finished = manager.status(job_id)
+    assert finished["percent"] == 100
+    assert [b["percent"] for b in finished["books"]] == [100, 100]

@@ -45,7 +45,7 @@ from typing import Any
 
 import proofreading_jobs as jobs
 from tc_ai_bridge import proofreading as toolkit
-from tc_ai_bridge.ai_client import AIError, AIPlanLimitError, usage_dict
+from tc_ai_bridge.ai_client import AIError, AIPlanLimitError, AIUsage, usage_dict
 from tc_ai_bridge.language_packs.reference_text import _source_files, detect, fingerprint
 from tc_ai_bridge.language_qa_xrefs import source_of
 from tc_ai_bridge.model_router import DEFAULT_PRICES, estimate_cost
@@ -63,6 +63,8 @@ from tc_ai_bridge.usfm_verse import plain_text
 # One request reads up to three chapters with the reference beside them and
 # may reason for a while before answering.
 ASK_TIMEOUT_SECONDS = 900.0
+# How often a request in hand is asked whether the run was cancelled (#528).
+CANCEL_POLL_SECONDS = 0.2
 
 EXPORT_COLUMNS: list[dict[str, str]] = [
     {"key": "book", "label": "Book"}, {"key": "chapter", "label": "Chapter"}, {"key": "verse", "label": "Verse"},
@@ -310,7 +312,8 @@ class ProofreadingService:
             done = run.get("state") == "done"
             books.append({
                 "bookId": book["bookId"], "bookName": book["bookName"], "path": book["path"],
-                "state": "done" if done else "pending", "elapsedSeconds": run.get("elapsedSeconds"),
+                "state": "done" if done else "pending", "percent": 100 if done else 0,
+                "elapsedSeconds": run.get("elapsedSeconds"),
                 "findings": int(run.get("findings") or 0), "bySeverity": dict(run.get("bySeverity") or {}),
                 "chunksDone": 0, "chunksTotal": 0, "usage": dict(run.get("usage") or {}),
                 "error": None, "note": None, "completedAt": run.get("completedAt"),
@@ -583,6 +586,55 @@ class _Run:
             offset = int(handed.group(2))
         client = self.client
         mark = client.usage_mark()
+        # How far the client's call log has gone into the app's usage total.
+        # Two threads move it (this one, and a request given up on a cancel
+        # when it finally ends), so each call is counted once, by whoever
+        # gets to it first.
+        counted = {"upto": mark}
+
+        def count_new() -> None:
+            with self._usage_lock:
+                end = client.usage_mark()
+                usage, cost = AIUsage(), 0.0
+                for call_usage, call_cost in client.call_log[counted["upto"]:end]:
+                    usage, cost = usage + call_usage, cost + call_cost
+                counted["upto"] = end
+                fresh = usage_dict(usage)
+                if fresh["calls"]:
+                    engine.settings.record_ai_usage(fresh["totalTokens"], round(float(cost), 6))
+
+        def request(name: str, schema: dict[str, Any], instructions: str, text: str) -> dict[str, Any]:
+            """One request to the reader, given up as soon as the run is
+            cancelled (#528). The request cannot be stopped: it is one HTTP
+            call that may take minutes, and a cancel used to wait for it. So
+            it runs on its own thread while this one watches the cancel flag.
+            On a cancel its answer is no longer waited for: the thread is
+            left to finish, the answer is dropped, and what it cost is still
+            counted when it ends, since the provider charges for it either way."""
+            box: dict[str, Any] = {}
+            given_up = threading.Event()
+
+            def send() -> None:
+                try:
+                    box["result"] = client.proofread(
+                        instructions, text, name, schema, prompt_cache_key=self.cache_key,
+                        timeout=ASK_TIMEOUT_SECONDS)
+                except BaseException as exc:  # handed to the waiting thread, if one still waits
+                    box["error"] = exc
+                finally:
+                    if given_up.is_set():
+                        count_new()
+
+            sender = threading.Thread(target=send, name="bridge-proofreading-ask", daemon=True)
+            sender.start()
+            while sender.is_alive():
+                sender.join(CANCEL_POLL_SECONDS)
+                if sender.is_alive() and cancelled():
+                    given_up.set()
+                    raise toolkit.ProofreadingCancelled("Proofreading was cancelled.")
+            if "error" in box:
+                raise box["error"]
+            return box["result"]
 
         def ask(name: str, schema: dict[str, Any], instructions: str, text: str) -> dict[str, Any]:
             last: Exception | None = None
@@ -593,9 +645,7 @@ class _Run:
                 if reason:
                     raise AIPlanLimitError(reason)
                 try:
-                    return client.proofread(
-                        instructions, text, name, schema, prompt_cache_key=self.cache_key,
-                        timeout=ASK_TIMEOUT_SECONDS)
+                    return request(name, schema, instructions, text)
                 except AIPlanLimitError:
                     raise
                 except AIError as exc:  # one more try: a cut-off answer, a passing fault
@@ -607,11 +657,8 @@ class _Run:
             return {**usage_dict(usage), "estimatedCostUSD": round(float(cost), 6)}
 
         def settle() -> dict[str, Any]:
-            usage = spent()
-            if usage["calls"]:
-                with self._usage_lock:
-                    engine.settings.record_ai_usage(usage["totalTokens"], usage["estimatedCostUSD"])
-            return usage
+            count_new()
+            return spent()
 
         try:
             outcome = toolkit.proofread_book(

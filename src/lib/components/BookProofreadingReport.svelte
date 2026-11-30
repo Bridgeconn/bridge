@@ -56,14 +56,18 @@
   // to show, the card is the run from its first moment (staging the text).
   $: reading = $proofreadingRunning && runBook !== null
     && (runBook.state === "running" || (runBook.state === "pending" && (snapshot?.books.length === 1 || !recorded)));
-  $: percent = runBook && runBook.chunksTotal > 0 ? Math.round((runBook.chunksDone / runBook.chunksTotal) * 100) : 0;
+  // The engine's reckoning of the book (#528): parts read, the part in hand
+  // as half, and short of 100 while the findings are verified and the
+  // workbook written. Parts read over parts was full through both of those.
+  $: percent = runBook?.percent ?? 0;
   // How the last run left this book, when it left it unread.
   $: stopped = $proofreadingRunning || !runBook || !snapshot ? ""
     : runBook.state === "failed" ? (runBook.error || "This book could not be read.")
     : runBook.state === "pending" ? (snapshot.state === "cancelled" ? "Proofreading was cancelled before this book was read." : snapshot.error || "")
     : "";
-  // The run has read the book and its record is on its way (read when a run stops).
-  $: awaiting = !recorded && !$proofreadingRunning && runBook?.state === "done";
+  // The run has read the book and its record is on its way: read again when
+  // a run finishes a book, which may be while the run goes on with the next.
+  $: awaiting = !recorded && (runBook?.state === "done" || runBook?.state === "skipped");
 
   // The rows belong to one recorded run of one book: another book, or the
   // same book read again, is another key and another read. Not while the book

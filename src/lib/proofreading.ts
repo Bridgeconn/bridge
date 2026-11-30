@@ -28,10 +28,12 @@ export const proofreadingRecord = writable<ProofreadingReport | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sequence = 0;
 let recordSequence = 0;
+/** The books finished in the run being followed, as last seen. */
+let finished = { jobId: "", count: 0 };
 
 /** Read every book's recorded run. Done with the first read of the status
- *  (refreshProofreading) and whenever a run stops, which is when a record
- *  changes. */
+ *  (refreshProofreading), whenever a run finishes a book, and when it stops:
+ *  the three moments a record can have changed. */
 export async function refreshProofreadingRecord(): Promise<void> {
   const ticket = ++recordSequence;
   const report = await bridge.proofreadingReport();
@@ -46,6 +48,17 @@ function publish(snapshot: ProofreadingSnapshot): boolean {
   // The record is a convenience for the dashboard: a read that fails leaves
   // the last one in place, and the next run or the next open reads it again.
   if (wasActive && !active) void refreshProofreadingRecord().catch(() => {});
+  // #528: and when a run finishes a book. Its report is there to be opened
+  // while the next book is read; waiting for the whole run to stop kept a
+  // book that was done an hour ago without its report icon.
+  if (active && snapshot.jobId) {
+    if (snapshot.jobId !== finished.jobId) {
+      finished = { jobId: snapshot.jobId, count: snapshot.completedBooks };
+    } else if (snapshot.completedBooks > finished.count) {
+      finished.count = snapshot.completedBooks;
+      void refreshProofreadingRecord().catch(() => {});
+    }
+  }
   return active;
 }
 
@@ -105,6 +118,7 @@ export function stopProofreading(): void {
   if (timer) clearTimeout(timer);
   timer = undefined;
   ++recordSequence;
+  finished = { jobId: "", count: 0 };
   proofreading.set(null);
   proofreadingRunning.set(false);
   proofreadingRecord.set(null);

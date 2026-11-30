@@ -13,7 +13,7 @@ vi.mock("../../api/bridgeClient", () => ({ bridge: api }));
 
 import ProjectDashboard from "../ProjectDashboard.svelte";
 import { stopCollectionQa } from "../../collectionQa";
-import { stopProofreading } from "../../proofreading";
+import { startProofreading, stopProofreading } from "../../proofreading";
 import type { BookProgressEntry, ProjectReport } from "../../types/finding";
 import type {
   ProofreadingBook, ProofreadingPreflight, ProofreadingReport, ProofreadingReportBook, ProofreadingRow,
@@ -143,7 +143,7 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
   it("opens the Proofread dialog for that one book: AI, reference, language and its estimate, no choice of books", async () => {
     api.proofreadingStatus.mockResolvedValueOnce(snapshot());
     const running = snapshot({ jobId: "prj-1", state: "running", stage: "Staging the books", totalBooks: 1,
-      elapsedSeconds: 3, books: [runBook("rut")] });
+      elapsedSeconds: 3, books: [runBook("rut", { percent: 0 })] });
     api.proofreadingStart.mockResolvedValue(running);
     mount();
     await fireEvent.click(within(row("RUT")).getByRole("button", { name: "Proofread" }));
@@ -392,6 +392,69 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     expect(within(row("RUT")).queryByRole("status")).toBeNull();
     expect(within(row("MAT")).getByRole("button", { name: "View proofreading report" })).toBeEnabled();
     expect(within(card).getByRole("button", { name: "Proofread again" })).toBeEnabled();
+  });
+
+  // Testers of 0.27.0, and Joel's plan of 2026-11-30: in a run of several
+  // books, however it was started, the rows say where each book is, and a
+  // finished book's report can be opened while the next one is read.
+  it("shows where each book of a run is, and opens a finished book's report while the run goes on", async () => {
+    const running = (overrides: Partial<ProofreadingSnapshot>) => snapshot({ jobId: "prj-7", state: "running", totalBooks: 2, ...overrides });
+    api.proofreadingStatus.mockResolvedValueOnce(snapshot());
+    api.proofreadingStart.mockResolvedValue(running({ stage: "Reading chapter 1",
+      books: [runBook("rut", { state: "running", chunksTotal: 2, percent: 13 }), runBook("mat")] }));
+    mount();
+    await waitFor(() => expect(api.proofreadingReport).toHaveBeenCalled());
+    // Started from the header, for both books.
+    api.proofreadingStatus.mockResolvedValue(running({ stage: "Reading chapter 1",
+      books: [runBook("rut", { state: "running", chunksTotal: 2, percent: 13 }), runBook("mat")] }));
+    await startProofreading(null);
+    // The book being read spins; the one waiting shows it is waiting. Neither can be started again.
+    expect(await within(row("RUT")).findByRole("status", { name: "Proofreading Ruth" })).toBeInTheDocument();
+    expect(within(row("MAT")).getByRole("status", { name: "Waiting to be proofread: Matthew" })).toBeInTheDocument();
+    expect(within(row("MAT")).queryByRole("button", { name: /Proofread|View proofreading report/ })).toBeNull();
+    // The header keeps its run controls and offers no report while the run is on.
+    const bar = screen.getByRole("region", { name: "Proofreading" });
+    expect(within(bar).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(within(bar).queryByRole("button", { name: "Proofreading report" })).toBeNull();
+
+    // Ruth finishes; Matthew is being read. The record is read again for Ruth.
+    const reads = api.proofreadingReport.mock.calls.length;
+    api.proofreadingReport.mockResolvedValue(record(READ));
+    api.proofreadingStatus.mockResolvedValue(running({ stage: "Reading chapters 1 to 3", completedBooks: 1, percent: 56,
+      books: [runBook("rut", { state: "done", findings: 3, percent: 100 }),
+        runBook("mat", { state: "running", chunksTotal: 3, percent: 13 })] }));
+    const view = await within(row("RUT")).findByRole("button", { name: "View proofreading report" }, { timeout: 4000 });
+    await waitFor(() => expect(api.proofreadingReport.mock.calls.length).toBeGreaterThan(reads));
+    expect(view).toBeEnabled();
+    expect(within(row("MAT")).getByRole("status", { name: "Proofreading Matthew" })).toBeInTheDocument();
+
+    // Its report opens in the card while the run goes on.
+    await fireEvent.click(view);
+    const card = screen.getByRole("main", { name: "Proofreading report" });
+    expect(await within(card).findByText("ആദ്യം")).toBeInTheDocument();
+    expect(api.proofreadingRows).toHaveBeenCalledWith("rut");
+    expect(within(bar).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    // A second reading of it waits for the run.
+    expect(within(card).getByRole("button", { name: "Proofread again" })).toBeDisabled();
+  });
+
+  // Testers: "the progress bar does not work as expected". The card's bar was
+  // parts read over parts, so it stood full through verifying and writing.
+  it("does not show the card's bar full while the findings are verified", async () => {
+    api.proofreadingStatus.mockResolvedValueOnce(snapshot());
+    const verifying = snapshot({ jobId: "prj-1", state: "running", totalBooks: 1, percent: 67,
+      stage: "Verifying every finding against the text",
+      books: [runBook("rut", { state: "running", chunksDone: 2, chunksTotal: 2, percent: 67 })] });
+    api.proofreadingStart.mockResolvedValue(verifying);
+    mount();
+    await fireEvent.click(within(row("RUT")).getByRole("button", { name: "Proofread" }));
+    api.proofreadingStatus.mockResolvedValue(verifying);
+    await clickWhenEnabled(await screen.findByRole("button", { name: "Start" }));
+    const card = await screen.findByRole("main", { name: "Proofreading report" });
+    expect(await within(card).findByText(/Verifying every finding against the text · 2 of 2 parts read/)).toBeInTheDocument();
+    const fill = card.querySelector(".job-fill") as HTMLElement;
+    expect(fill.style.width).toBe("67%");
+    expect(fill.classList.contains("indeterminate")).toBe(false);
   });
 
   it("says why a reading stopped and keeps the offer to proofread", async () => {
