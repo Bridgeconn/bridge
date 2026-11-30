@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { PROOFREADING_HOLD, waitWords } from "../holdWords";
-  import { proofreadingHoldsOpenBook } from "../proofreading";
+  import { AI_WAITS, PROOFREADING_HOLD, waitWords } from "../holdWords";
+  import { proofreadingHoldsOpenBook, proofreadingRunning } from "../proofreading";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { savedBookWorkspace, rememberScroll, flushWorkspace } from "../projectWorkspace";
@@ -391,8 +391,13 @@
     const alreadyEditingThis = $editingChapter === $currentChapter && $editingVerse === verse;
     const editBlocked = $checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey);
     const editDisabled = editBlocked || alreadyEditingThis;
-    const verseAiDisabled = editBlocked || $aiJobActive;
-    const scopeAiDisabled = $checkingProgress.running || $aiJobActive;
+    // #528: an AI review waits for a proofreading run even in a book the run
+    // is not holding (ReviewPanel's startAIReview and the engine both refuse
+    // it). The menu offered it there and the click did nothing.
+    const aiWaits = $proofreadingRunning;
+    const verseAiDisabled = editBlocked || $aiJobActive || aiWaits;
+    const scopeAiDisabled = $checkingProgress.running || $aiJobActive || aiWaits;
+    const aiBusyTitle = aiWaits && !$proofreadingHoldsOpenBook ? AI_WAITS : busyTitle;
     const words = wordActions(word, hasSelection);
     return [
       ...words,
@@ -406,19 +411,19 @@
             id: "ai-review:verse",
             label: "Verse",
             disabled: verseAiDisabled,
-            title: verseAiDisabled ? busyTitle : "Run an evidence-grounded AI review for this verse",
+            title: verseAiDisabled ? aiBusyTitle : "Run an evidence-grounded AI review for this verse",
           },
           {
             id: "ai-review:chapter",
             label: "Chapter",
             disabled: scopeAiDisabled,
-            title: scopeAiDisabled ? busyTitle : "Run an evidence-grounded AI review across every verse in this chapter",
+            title: scopeAiDisabled ? aiBusyTitle : "Run an evidence-grounded AI review across every verse in this chapter",
           },
           {
             id: "ai-review:book",
             label: "Book",
             disabled: scopeAiDisabled,
-            title: scopeAiDisabled ? busyTitle : "Run an evidence-grounded AI review across every verse in this book",
+            title: scopeAiDisabled ? aiBusyTitle : "Run an evidence-grounded AI review across every verse in this book",
           },
         ],
       },

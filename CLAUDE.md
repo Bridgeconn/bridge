@@ -523,8 +523,9 @@ in the editor, where the Review panel has a fifth tab, Proofreading
 editor's chapter, the whole book on Show all. A finding's reference lights the
 words it quotes in the reader (`proofreadingReveal.ts`): from outside, with the
 CSS Custom Highlight API, because a proofreading finding is not a mark in the
-verse text and must not become one. A finding is still not a `QaFinding`, has
-no stored status and no decision. **Accept** on a card (Joel for the team,
+verse text and must not become one. A finding is still not a `QaFinding` and
+has no stored status; the one thing kept about it is a reviewer's Reject
+(below). **Accept** on a card (Joel for the team,
 2026-11-30, widened 2026-12-01, DECISIONS.md) opens the finding's text in the
 editor that text already has, with the proposal in place of the quoted words,
 selected (`proofreadingAccept.ts`): the verse editor for a verse's words and for

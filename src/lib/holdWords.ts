@@ -15,6 +15,11 @@ import { proofreadingHoldsOpenBook } from "./proofreading";
 /** The words for a control held by a proofreading run. */
 export const PROOFREADING_HOLD = "This book is still to be read by the proofreading run: wait for it or cancel the run";
 
+/** Why an AI review cannot be started while a proofreading run goes on, in
+ *  any book: the two would draw on the same provider and allowance, and the
+ *  engine refuses it. Said by every control that starts one. */
+export const AI_WAITS = "A proofreading run is using the AI. Wait for it, or cancel it, before starting an AI review";
+
 /** The opening of a hint on a held control, to be followed by " before
  *  editing", " before aligning" and the like, or used alone. */
 export const waitWords = derived(proofreadingHoldsOpenBook, ($held) =>

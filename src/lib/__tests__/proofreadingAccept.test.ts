@@ -62,6 +62,12 @@ describe("proofreadingAccept", () => {
     expect(placeProposal("above reproach", finding())).toEqual({ at: -1, count: 0, next: "above reproach" });
   });
 
+  it("counts a place that overlaps another as a second place", () => {
+    const row = finding({ original: "aa", suggested: "b" });
+    expect(placeProposal("xaaay", row)).toEqual({ at: -1, count: 2, next: "xaaay" });
+    expect(placeProposal("xaay", row)).toEqual({ at: 1, count: 1, next: "xby" });
+  });
+
   it("finds the verse a finding is on, by its id or the bridge that holds its number", () => {
     expect(verseTextFor(finding(), { "1:7": "seven" })).toEqual({ key: "1:7", verse: "7", text: "seven" });
     expect(verseTextFor(finding(), { "1:6-8": "bridge", "2:7": "other chapter" })).toEqual({ key: "1:6-8", verse: "6-8", text: "bridge" });
