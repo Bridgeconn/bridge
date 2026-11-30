@@ -26,8 +26,9 @@
   export let disabled = false;
   /** Proofread this book: the dashboard opens the one-book dialog. */
   export let onProofread: () => void = () => {};
-  /** A row opens its verse in the editor (book, chapter, verse as the row has them). */
-  export let onNavigate: (book: string, chapter: string, verse: string) => void = () => {};
+  /** A row opens its verse in the editor: book, chapter and verse as the row
+   *  has them, and the words it quotes, to be shown in the text. */
+  export let onNavigate: (book: string, chapter: string, verse: string, text: string) => void = () => {};
   /** The toolkit's workbook for this book, when the shown report has one. Bound
    *  by the dashboard: the card's head carries this report's buttons (Open
    *  workbook, Export this book), and they call exportBook and openWorkbook. */
@@ -164,8 +165,7 @@
         {/each}
       </div>
       <ProofreadingBookFindings book={recorded} {rows} loading={rowsLoading} head={false}
-        onNavigate={(row) => onNavigate(row.book || id, row.chapter, row.verse)} />
-      {#if $proofreadingRecord?.note}<p class="foot">{$proofreadingRecord.note}</p>{/if}
+        onNavigate={(row) => onNavigate(row.book || id, row.chapter, row.verse, row.original)} />
     {:else if awaiting}
       <p class="empty">Loading the findings…</p>
     {:else}
@@ -187,7 +187,6 @@
   .notice { margin: 0; color: var(--pass); font-size: var(--fs-2xs); overflow-wrap: anywhere; }
   .stopped { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warning-bg); color: var(--warning); font-size: var(--fs-2xs); line-height: 1.5; overflow-wrap: anywhere; }
   .empty { margin: 24px 0; text-align: center; color: var(--text-2); font-size: var(--fs-xs); }
-  .foot { flex-shrink: 0; margin: 0; color: var(--text-3); font-size: var(--fs-3xs); line-height: 1.45; }
   .tiles { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
   .tile .value { font-size: var(--fs-xl); font-weight: 700; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }

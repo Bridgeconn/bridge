@@ -28,7 +28,7 @@
    *  disabled. */
   export let checkRunning = false;
   /** #528: a row of the report opens its verse in the editor. */
-  export let onNavigate: ((book: string, chapter: string, verse: string) => void) | null = null;
+  export let onNavigate: ((book: string, chapter: string, verse: string, text: string) => void) | null = null;
 
   let error = "";
   let busy = false;

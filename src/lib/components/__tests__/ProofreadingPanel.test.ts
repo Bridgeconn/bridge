@@ -313,7 +313,8 @@ describe("ProofreadingPanel", () => {
     expect(within(dialog).getByText("3 of 3")).toBeInTheDocument();
     expect(within(dialog).getByText("Intro")).toBeInTheDocument();
 
-    await fireEvent.change(within(dialog).getByRole("combobox", { name: "Severity" }), { target: { value: "High" } });
+    await fireEvent.click(within(dialog).getByRole("button", { name: /^Severity: Every severity/ }));
+    await fireEvent.click(within(dialog).getByRole("option", { name: /^High/ }));
     expect(within(dialog).getByText("1 of 3")).toBeInTheDocument();
     expect(within(dialog).queryByText("Intro")).toBeNull();
 
@@ -343,9 +344,9 @@ describe("ProofreadingPanel", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Proofreading report" }));
     const dialog = await screen.findByRole("dialog", { name: "Proofreading report · IRV" });
     await fireEvent.click(await within(dialog).findByText("ആദ്യം"));
-    expect(onNavigate).toHaveBeenLastCalledWith("RUT", "1", "1");
+    expect(onNavigate).toHaveBeenLastCalledWith("RUT", "1", "1", "ആദ്യം");
     await fireEvent.click(within(dialog).getByRole("button", { name: "Intro" }));
-    expect(onNavigate).toHaveBeenLastCalledWith("RUT", "Intro", "");
+    expect(onNavigate).toHaveBeenLastCalledWith("RUT", "Intro", "", "ഒരു വാക്ക്");
     // The row's buttons that are not its reference stay what they are.
     await fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(onNavigate).toHaveBeenCalledTimes(2);

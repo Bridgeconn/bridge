@@ -509,10 +509,15 @@ in the report card (`BookProofreadingReport.svelte`; the table is
 the same `proofreading.*` calls, and a book that has a report is read again only
 after a confirmation that names the cost. A row of either report opens its verse
 in the editor, where the Review panel has a fifth tab, Proofreading
-(`ProofreadingReviewTab.svelte`): the open book's report beside the text, the
-selected verse's findings first. That tab is the same rows shown in another
+(`ProofreadingReviewTab.svelte`): the open book's report beside the text, on the
+editor's chapter, the whole book on Show all. A finding's reference lights the
+words it quotes in the reader (`proofreadingReveal.ts`): from outside, with the
+CSS Custom Highlight API, because a proofreading finding is not a mark in the
+verse text and must not become one. That tab is the same rows shown in another
 place and nothing more: no status, no decision, nothing applied, not a
 `QaFinding`, so the last item of the stop-and-ask list below stands as written.
+Accept and Ignore on these findings were asked for on 2026-11-30 and are that
+item: not built, waiting for the decision (#528).
 Merged 2026-11-25 (PR #523). **Its findings are
 not validated:** every test uses a scripted reader, the toolkit was calibrated on a
 different model, and the one real reading so far is a single short book that Joel

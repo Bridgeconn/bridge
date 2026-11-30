@@ -72,8 +72,9 @@
   export let onNavigateToFinding: (chapter: string, verse: string) => void = () => {};
   /** #528: a row of a proofreading report (the header's dialog or the one-book
    *  report in the card) opens its verse in the editor, on the Review panel's
-   *  Proofreading tab. The book is named: the dialog lists every book. */
-  export let onNavigateToProofreading: (book: string, chapter: string, verse: string) => void = () => {};
+   *  Proofreading tab. The book is named: the dialog lists every book. The
+   *  words the finding quotes go with it, to be shown in the text. */
+  export let onNavigateToProofreading: (book: string, chapter: string, verse: string, text: string) => void = () => {};
   /** The row's Run QA: the whole book as one check job, then its report.
    *  Disabled while any job (chapter, book or collection) runs or a book is
    *  being opened. `qaRunningPath` is the book whose job this dashboard

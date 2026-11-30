@@ -17,8 +17,9 @@
   export let projectName = "";
   export let onClose: () => void;
   /** #528: open a finding's verse in the editor (book, chapter, verse as the
-   *  row has them; the editor's side knows where an introduction opens). */
-  export let onNavigate: ((book: string, chapter: string, verse: string) => void) | null = null;
+   *  row has them; the editor's side knows where an introduction opens), with
+   *  the words it quotes, to be shown in the text. */
+  export let onNavigate: ((book: string, chapter: string, verse: string, text: string) => void) | null = null;
 
   const SEVERITIES = ["High", "Medium", "Low"] as const;
 
@@ -173,7 +174,7 @@
             <p class="empty">{readBooks.length ? "Pick a book on the left to see its findings." : "No book has been proofread yet."}</p>
           {:else}
             <ProofreadingBookFindings {book} {rows} loading={rowsLoading} {exporting} onExport={() => exportCsv(true)} onOpen={open}
-              onNavigate={onNavigate ? (row) => onNavigate?.(row.book || selected, row.chapter, row.verse) : null} />
+              onNavigate={onNavigate ? (row) => onNavigate?.(row.book || selected, row.chapter, row.verse, row.original) : null} />
           {/if}
         </section>
       </div>

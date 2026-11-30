@@ -72,10 +72,12 @@ describe("ReviewPanel Proofreading tab (#528)", () => {
     await fireEvent.click(tab);
     expect(tab.getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(proofreadingRows).toHaveBeenCalledWith("tit"));
-    const here = await screen.findByRole("region", { name: "Proofreading findings on this verse" });
+    // It opens on the editor's chapter: chapter 1's two, not chapter 2's one.
+    const here = await screen.findByRole("region", { name: "Proofreading findings in this chapter" });
     expect(await within(here).findByText("original x")).toBeInTheDocument();
     expect(within(here).getByText("original y")).toBeInTheDocument();
     expect(within(here).queryByText("original z")).toBeNull();
+    expect(screen.getByText("2 findings in chapter 1")).toBeInTheDocument();
     await waitFor(() => expect(tab.querySelector(".tab-count")?.textContent).toBe("2"));
     // The count stays on the tab when another tab is looked at.
     await fireEvent.click(screen.getByRole("tab", { name: /Greek Room/ }));
@@ -89,14 +91,15 @@ describe("ReviewPanel Proofreading tab (#528)", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: /Proofreading/ }).getAttribute("aria-selected")).toBe("true"));
     expect(get(sidePanels).review.open).toBe(true);
     expect(get(reviewTabRequest)).toBeNull();
-    expect(await screen.findByText("3 findings in TIT")).toBeInTheDocument();
+    expect(await screen.findByText("2 findings in chapter 1")).toBeInTheDocument();
   });
 
   it("opens another finding's verse through the panel's navigation", async () => {
     const onNavigate = vi.fn();
     render(ReviewPanel, { props: { onNavigate } });
     await fireEvent.click(screen.getByRole("tab", { name: /Proofreading/ }));
-    await fireEvent.click(await screen.findByRole("button", { name: "2:1" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Show all" }));
+    await fireEvent.click(screen.getByRole("button", { name: "2:1" }));
     expect(onNavigate).toHaveBeenCalledWith("TIT", "2", "1");
   });
 });

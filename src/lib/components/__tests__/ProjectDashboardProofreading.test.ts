@@ -232,12 +232,16 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     // The card body is not the progress meter's ".fill" bar: that name gave it the bar's colour.
     expect(card.querySelector(".card-body")?.classList.contains("fill")).toBe(false);
     expect(within(card).getByText("3 of 3")).toBeInTheDocument();
-    expect(within(card).getByText("Every row is a proposal. No Scripture was changed.")).toBeInTheDocument();
+    // Joel, 2026-11-30: no closing line under the table; the room is the table's.
+    expect(within(card).queryByText("Every row is a proposal. No Scripture was changed.")).toBeNull();
     // Only this book: no list of the other books, as the dialog has.
     expect(within(card).queryByText("Matthew")).toBeNull();
     expect(row("RUT").getAttribute("aria-current")).toBe("true");
 
-    await fireEvent.change(within(card).getByRole("combobox", { name: "Severity" }), { target: { value: "High" } });
+    // Bridge's own dropdown, not the system's select.
+    expect(within(card).queryByRole("combobox")).toBeNull();
+    await fireEvent.click(within(card).getByRole("button", { name: /^Severity: Every severity/ }));
+    await fireEvent.click(within(card).getByRole("option", { name: /^High/ }));
     expect(within(card).getByText("1 of 3")).toBeInTheDocument();
     await fireEvent.click(within(card).getByRole("button", { name: "Export this book" }));
     await waitFor(() => expect(api.proofreadingExport).toHaveBeenCalledWith("C:/out/rut.csv", "csv", ["rut"]));
@@ -263,12 +267,12 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     const card = screen.getByRole("main", { name: "Proofreading report" });
     // Anywhere on the row.
     await fireEvent.click(await within(card).findByText("ആദ്യം"));
-    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "1", "1");
+    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "1", "1", "ആദ്യം");
     // The reference is the button a keyboard reaches.
     await fireEvent.click(within(card).getByRole("button", { name: "1:2" }));
-    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "1", "2");
+    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "1", "2", "ഒരു വാക്ക്");
     await fireEvent.click(within(card).getByRole("button", { name: "Intro" }));
-    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "Intro", "");
+    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "Intro", "", "ഒരു വാക്ക്");
     expect(onNavigateToProofreading).toHaveBeenCalledTimes(3);
     // Reading the report still starts nothing.
     expect(api.proofreadingStart).not.toHaveBeenCalled();

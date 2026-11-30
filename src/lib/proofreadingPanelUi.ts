@@ -1,3 +1,4 @@
+import { writable } from "svelte/store";
 import { setSidePanel } from "./editorPrefs";
 import { reviewTabRequest } from "./stores";
 import type { ProofreadingRow } from "./types/proofreading";
@@ -11,7 +12,13 @@ import type { ProofreadingRow } from "./types/proofreading";
 export function showProofreadingTab(): void {
   setSidePanel("review", { open: true });
   reviewTabRequest.set("proofread");
+  proofreadingArrivals.update((n) => n + 1);
 }
+
+/** Counts the arrivals from a report row. The tab watches it: each arrival
+ *  puts it back on the editor's chapter with no filter, so the reviewer sees
+ *  the finding they clicked whatever the tab was left on. */
+export const proofreadingArrivals = writable(0);
 
 /** "Intro" for a finding in the book's introduction, else "3:16". */
 export function proofreadingPlace(row: Pick<ProofreadingRow, "chapter" | "verse">): string {

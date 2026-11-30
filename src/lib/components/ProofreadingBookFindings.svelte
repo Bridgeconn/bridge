@@ -10,6 +10,7 @@
    *  a way to its verse in the editor: a click anywhere on it, or its
    *  reference, which is the button a keyboard reaches. */
   import UiIcon from "./UiIcon.svelte";
+  import FilterSelect from "./FilterSelect.svelte";
   import { tooltip } from "../tooltip";
   import { proofreadingRunDetails } from "../proofreading";
   import { proofreadingPlace as place, severityTone as tone } from "../proofreadingPanelUi";
@@ -37,6 +38,10 @@
   $: if (book.bookId !== shownFor) { shownFor = book.bookId; severity = ""; issueType = ""; search = ""; }
 
   $: issueTypes = Array.from(new Set((rows?.rows ?? []).map((row) => row.issueType))).sort();
+  $: severityOptions = SEVERITIES.map((name) => ({
+    value: name as string, tone: tone(name), count: (rows?.rows ?? []).filter((row) => row.severity === name).length,
+  }));
+  $: issueOptions = issueTypes.map((name) => ({ value: name, count: (rows?.rows ?? []).filter((row) => row.issueType === name).length }));
   $: needle = search.trim().toLowerCase();
   $: shown = (rows?.rows ?? []).filter((row) =>
     (!severity || row.severity === severity)
@@ -54,7 +59,7 @@
   }
 </script>
 
-<div class="findings">
+<div class="findings" data-filter-bounds>
   {#if head}
     <div class="book-head">
       <div class="book-name">
@@ -70,14 +75,8 @@
     </div>
   {/if}
   <div class="filters">
-    <select bind:value={severity} aria-label="Severity">
-      <option value="">Every severity</option>
-      {#each SEVERITIES as name}<option value={name}>{name}</option>{/each}
-    </select>
-    <select bind:value={issueType} aria-label="Issue type">
-      <option value="">Every issue type</option>
-      {#each issueTypes as name}<option value={name}>{name}</option>{/each}
-    </select>
+    <FilterSelect label="Severity" all="Every severity" bind:value={severity} options={severityOptions} />
+    <FilterSelect label="Issue type" all="Every issue type" bind:value={issueType} options={issueOptions} />
     <input type="search" bind:value={search} placeholder="Find in the findings" aria-label="Find in the findings" />
     <span class="muted shown">{shown.length.toLocaleString()} of {(rows?.rows.length ?? 0).toLocaleString()}</span>
   </div>
@@ -131,8 +130,8 @@
   .about :global(svg) { width: 17px; height: 17px; }
   .book-actions { display: flex; gap: 6px; flex-shrink: 0; }
   .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
-  select, input[type="search"] { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-2xs); }
-  input[type="search"] { flex: 1 1 180px; min-width: 0; }
+  input[type="search"] { flex: 1 1 180px; min-width: 0; height: 30px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-2xs); }
+  input[type="search"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
   .shown { margin: 0 0 0 auto; white-space: nowrap; }
   .table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: var(--fs-2xs); }
@@ -140,8 +139,11 @@
   td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); line-height: 1.45; }
   tr:last-child td { border-bottom: 0; }
   .where { white-space: nowrap; font-weight: 650; }
+  /* A very light hover on every row, so the eye keeps its line across the
+     five columns; a row that opens its verse has the pointer too. */
+  tbody tr td { transition: background .12s; }
+  tbody tr:hover td { background: var(--surface-2); }
   tr.link { cursor: pointer; }
-  tr.link:hover td { background: var(--surface-2); }
   .open { padding: 1px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
   .open:hover { background: var(--accent-bg); }
   .open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -150,4 +152,5 @@
   .suggested { display: block; margin-top: 3px; color: var(--pass); }
   .arrow { margin-right: 5px; color: var(--text-3); }
   .why { min-width: 220px; overflow-wrap: anywhere; }
+  @media (prefers-reduced-motion: reduce) { tbody tr td { transition: none; } }
 </style>

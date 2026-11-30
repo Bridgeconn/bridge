@@ -28924,3 +28924,95 @@ tab in a Review panel moved to its own window; a verse inside a bridge.
 
 **For later, its own issue (Joel).** Showing the report for the selected
 chapters only.
+
+## 2026-11-30 — #528 after Joel's look at the Proofreading tab: chapter first, Bridge's own dropdowns, the words lit in the text
+
+Joel tried the row click and the tab and sent seven points. Six are done here.
+The seventh, Accept and Ignore on a proofreading finding, is on `CLAUDE.md`'s
+stop-and-ask list and is not built: see the end of this entry.
+
+**1. The closing line is gone** from the one-book report in the dashboard card
+("Every row is a proposal ... No Scripture was changed."), and from the Review
+tab: the room goes to the list. The header's report dialog still says it under
+its title.
+
+**2. A very light hover on every list.** A row of the report table (the dialog
+and the card) and a card of the Review tab take the faint surface colour under
+the pointer.
+
+**3. Bridge's own dropdown, `FilterSelect.svelte`,** in place of the system's
+select, for Severity and Issue type in the report table and in the Review tab,
+which had no issue-type filter before. A button that shows the choice and turns
+accent when one is made; under it a list with "every" first, then each value
+with how many it holds, a coloured dot for a severity and a tick on the chosen
+one. It closes on a choice, on Escape (without closing a dialog under it) and
+on a press anywhere else; Up and Down move through it; it turns to its button's
+right edge when it would run out of a narrow column (`data-filter-bounds`).
+
+**4. The tab's head and its scope.** The head reads: the count ("3 findings in
+chapter 1"), the info icon, the two dropdowns, and Show all at the far end, an
+icon with a hint. The tab now opens on **the editor's chapter**, which is what
+a reviewer who came from a report row is looking at; Show all widens it to the
+whole book, laid out as before (the selected verse's findings, then the book's)
+and the same button goes back. The introduction is shown above chapter 1, so
+its findings count as chapter 1's. Each arrival from a report row
+(`proofreadingArrivals`) puts the tab back on the chapter with no filter,
+whatever it was left on. The dropdowns' lists and counts are the scope's own.
+
+**5. Intro went to the first verse.** A finding in the introduction has no
+verse, so the editor opened chapter 1 and stopped at verse 1, with the
+introduction scrolled away above it. `revealProofreadingText` now opens the
+introduction if it is folded (`introOpen`), finds the quoted words in it, lights
+them and brings them to the middle of the reader; when the words are not there
+as quoted it goes to the introduction itself.
+
+**6. The quoted words are lit in the verse.** Clicking a finding's reference in
+the tab ("1:7"), and arriving from a report row, lights the words the finding
+quotes in that verse. `proofreadingReveal.ts`: the words are looked for in the
+text on screen (through styled spans and check marks, past a footnote's
+caller, spaces matched loosely) and lit with the CSS Custom Highlight API
+(`::highlight(proofread-focus)` in `index.css`), which draws over a range
+without adding an element, so the verse's own marks and their offsets are not
+touched and a proofreading finding does not become a mark. Where a webview has
+no highlight registry the words are selected instead. The light goes when the
+reader moves to another verse. A finding in a heading or a footnote is not in
+the verse's words: the verse is opened and nothing is lit. For this the row's
+`original` now travels with the row click (a fourth argument to the dashboard's
+`onNavigateToProofreading`).
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 153
+files, 1573 tests passed. New: `FilterSelect.test.ts` (5), `proofreadingReveal.test.ts`
+(10: finding words across elements, loose spaces, a verse inside a bridge, the
+wrong verse, the light going off, the folded introduction, the fallback to
+selection). `ProofreadingReviewTab.test.ts` rewritten for the chapter scope,
+Show all, both filters and the arrival reset. The dialog's, the card's and the
+panel's tests follow the dropdown, the removed line and the fourth argument.
+`npm run build` passed, and the highlight rule is in the built stylesheet.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me.
+
+**Not verified, for Joel in the desktop app at 1366x768.** Everything about how
+it looks and moves, which jsdom cannot show: the dropdown's shape and its list
+in the narrow Review column (and that it turns rather than widening the
+column); the head's order and how it wraps; the hover's strength; the lit words
+in a verse and in the introduction, and that the reader ends on them rather
+than on the verse's top (the verse list scrolls a selected verse to its top a
+tick after the selection, and the reveal is timed to come after it); the words
+of a finding whose verse has check marks or a footnote in them. On macOS and
+Linux the highlight needs a webview with the Custom Highlight API; the
+selection fallback is what an older one gets, untested there.
+
+**Not built: Accept and Ignore (Joel's point 7).** Asked for: Accept puts the
+proposal in the verse (with an edit box and Save), Ignore takes the finding off
+the list into a rejected list. `CLAUDE.md` names exactly this under stop and
+ask: "Applying one to the text, turning one into a `QaFinding` or a decision
+... is each a new decision, not a follow-up", and beside it "a second Scripture
+writer, or an alternative path for applying corrections to the text". It also
+needs somewhere to keep the decisions: `proofreading_results` is rewritten by
+every run and is device-local, so a kept decision means a new workbench table,
+a schema bump to v14, on projects that are now real ones. The finding ids were
+made stable across runs for this (`finding_id`), so the door was left open on
+purpose; walking through it is the maintainer's call, or Joel's for the team
+as with #505 and #507, recorded in `docs/DECISIONS.md`. Put to Joel as a
+question with a proposal; nothing of it is in the code.

@@ -4,7 +4,7 @@
    *  Reading only: the reference is a button that opens its verse, and that
    *  is the only thing a card does. */
   import { tooltip } from "../tooltip";
-  import { proofreadingPlace, severityTone } from "../proofreadingPanelUi";
+  import { isIntroduction, proofreadingPlace, severityTone } from "../proofreadingPanelUi";
   import type { ProofreadingRow } from "../types/proofreading";
 
   export let row: ProofreadingRow;
@@ -13,6 +13,8 @@
   export let onOpen: () => void = () => {};
 
   $: place = proofreadingPlace(row);
+  $: openHint = isIntroduction(row.chapter)
+    ? "Go to the introduction and show these words" : `Go to ${place} and show these words in the verse`;
   $: extra = [
     row.location && row.location !== "Verse text" ? row.location : "",
     row.confidence ? `confidence ${row.confidence}` : "",
@@ -22,7 +24,7 @@
 
 <article class="card" class:current aria-current={current ? "true" : undefined}>
   <header>
-    <button type="button" class="where" use:tooltip={`Open ${place} in the editor`} on:click={onOpen}>{place}</button>
+    <button type="button" class="where" use:tooltip={openHint} on:click={onOpen}>{place}</button>
     <span class="pill {severityTone(row.severity)}">{row.severity}</span>
     <span class="issue">{row.issueType}</span>
   </header>
@@ -35,7 +37,9 @@
 
 <style>
   .card { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: 10px; background: var(--surface); }
-  .card.current { border-color: var(--accent); background: var(--accent-bg); }
+  .card { transition: background .12s, border-color .12s; }
+  .card:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .card.current, .card.current:hover { border-color: var(--accent); background: var(--accent-bg); }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
   .where { padding: 1px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-2xs); font-weight: 700; cursor: pointer; white-space: nowrap; }
   .where:hover { background: var(--accent-bg); }
@@ -50,4 +54,5 @@
   .arrow { margin-right: 5px; color: var(--text-3); }
   .why { color: var(--text-2); }
   .muted { color: var(--text-3); font-size: var(--fs-3xs); }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
 </style>

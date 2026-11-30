@@ -90,6 +90,7 @@
   import { collectionQa, collectionQaRunning, stopCollectionQa } from "./lib/collectionQa";
   import { proofreadingRunning, stopProofreading } from "./lib/proofreading";
   import { proofreadingTarget, showProofreadingTab } from "./lib/proofreadingPanelUi";
+  import { revealProofreadingText } from "./lib/proofreadingReveal";
   import { selectedCollectionChecks } from "./lib/checkSelection";
   import { estimateReportSeconds, recordReportBuild } from "./lib/reportEstimate";
   import { bindCollectionStrip, cancelStripJob } from "./lib/collectionStrip";
@@ -1112,14 +1113,16 @@
   /** A row of a proofreading report (#528), from the header's report dialog
    *  or the one-book report in the card: its verse in the editor, the book
    *  opened first when it is another one, and the Review panel on its
-   *  Proofreading tab, which lists that verse's findings first. Nothing is
-   *  shown when the editor did not get there (a book that is not in the
-   *  collection, a switch that was refused). */
-  async function navigateToProofreadingRow(bookId: string, chapter: string, verse: string): Promise<void> {
+   *  Proofreading tab, which opens on that chapter's findings. The words the
+   *  finding quotes are then lit in the verse, or in the introduction for a
+   *  finding that is in it. Nothing is shown when the editor did not get
+   *  there (a book that is not in the collection, a switch that was refused). */
+  async function navigateToProofreadingRow(bookId: string, chapter: string, verse: string, text = ""): Promise<void> {
     const target = proofreadingTarget({ chapter, verse });
     await navigateToReportRow(bookId, target.chapter, target.verse);
     if (!$project || $project.bookId.toLowerCase() !== bookId.toLowerCase() || showingDashboard) return;
     showProofreadingTab();
+    void revealProofreadingText({ chapter, verse, original: text });
   }
 
   /** The path of the book whose report the dashboard shows, which may not
@@ -1877,7 +1880,7 @@
       openingDetail={dashboardOpeningPath ? openingDetail : ""}
       onCancelQa={() => void cancelDashboardQa()}
       onNavigateToFinding={(chapter, verse) => void navigateFromDashboardReport(chapter, verse)}
-      onNavigateToProofreading={(book, chapter, verse) => void navigateToProofreadingRow(book, chapter, verse)}
+      onNavigateToProofreading={(book, chapter, verse, text) => void navigateToProofreadingRow(book, chapter, verse, text)}
       myUserId={$localUserId}
       canAssign={localUserRole === "project_admin"}
       onAssign={(path) => void openAssignments(path)}
