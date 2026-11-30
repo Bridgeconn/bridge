@@ -151,7 +151,7 @@
       <div class="job-track" aria-hidden="true"><div class="job-fill" class:indeterminate={percent === 0} style={percent ? `width:${percent}%` : ""}></div></div>
       <p class="state-hint">
         The book is sent to the AI provider a few chapters at a time, and its report is shown here when the reading ends.
-        Editing and switching books wait until then.
+        This book cannot be edited until then; books already read, and books not in the run, stay open for work.
       </p>
       <button type="button" class="ui-btn danger" on:click={cancel} disabled={cancelling || snapshot.state === "cancelling"}>
         <UiIcon name="close" />{snapshot.state === "cancelling" ? "Cancelling…" : "Cancel"}</button>

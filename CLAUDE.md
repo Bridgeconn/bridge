@@ -500,9 +500,15 @@ every value through `repr()`, so nothing a model wrote is executed. Findings go 
 each book's workbench (`proofreading_results`), each book's run to
 `.bridge/collection.json` `proofreadRuns[]` (an unchanged book is skipped), and the
 toolkit's own files to the run folder. A proofreading finding is a row in a report:
-it is not a `QaFinding`, nothing applies it, and nothing is sent to Paratext. The
-app is read-only while a run is active, and it never runs beside Collection QA or
-a check job. Engine: `proofreading_service.py` (what the engine offers),
+it is not a `QaFinding`, nothing applies it, and nothing is sent to Paratext. A
+run never goes beside Collection QA, a check job or an AI review. Until 2026-12-01
+the whole app was read-only while a run was active; since then (#528, Joel for the
+team, DECISIONS.md) **a run holds only the books it has still to read**, the ones
+waiting or being read. A book it has finished, and a book that was never in it,
+can be opened, edited and aligned while it goes on with the others. The hold is
+the frontend's (`proofreadingLockedBooks`, `collectionStrip`, `switchBook`), as it
+always was; the engine refuses the three kinds of job above and a decision on a
+finding of a book still to be read. Engine: `proofreading_service.py` (what the engine offers),
 `proofreading_jobs.py` (the run), `tc_ai_bridge/proofreading.py` (one book); UI:
 `ProofreadingPanel.svelte`, `ProofreadingStartDialog.svelte`,
 `ProofreadingReportDialog.svelte`. Since #528 (2026-11-30) each book's row on the

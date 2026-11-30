@@ -237,13 +237,15 @@
       {#if single}
         <p class="note">
           The book's text and the reference are sent to the AI provider, a few chapters at a time. Every finding is a
-          proposal for a person to review: no Scripture is changed. Editing and switching books wait until the run ends.
+          proposal for a person to review: no Scripture is changed. This book cannot be opened or edited until its
+          reading ends; the other books stay open for work.
         </p>
       {:else}
         <p class="note">
           Each book's text and the reference are sent to the AI provider, a few chapters at a time. Every finding is a
-          proposal for a person to review: no Scripture is changed. Editing and switching books wait until the run ends;
-          Pause stops after the current book, and a book that was read is never paid for twice.
+          proposal for a person to review: no Scripture is changed. A book cannot be opened or edited until its own
+          reading ends; books already read, and books not chosen, stay open for work. Pause stops after the current
+          book, and a book that was read is never paid for twice.
         </p>
       {/if}
     {/if}

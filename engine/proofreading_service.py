@@ -403,14 +403,17 @@ class ProofreadingService:
 
     def decide(self, finding_id: Any, decision: Any) -> dict[str, Any]:
         """Reject one finding of the open book, or restore it (#528). The open
-        book only: its workbench is the one open for writing. Not during a
-        run, which holds the app. A finding that is not in the book's report
-        cannot be rejected; a rejection of one that has since gone can still
-        be taken back."""
+        book only: its workbench is the one open for writing. Not while the
+        run in progress still has this book to read: its findings are about
+        to be rewritten. A book the run has finished, or was never reading,
+        is free. A finding that is not in the book's report cannot be
+        rejected; a rejection of one that has since gone can still be taken
+        back."""
         engine = self.engine
         engine._require_project()
-        if self.jobs.active():
-            raise jobs.ProofreadingJobConflict("A proofreading run is in progress; wait for it or cancel it.")
+        if str(engine.project.book_id or "").lower() in self.jobs.unfinished_books():
+            raise jobs.ProofreadingJobConflict(
+                "This book is still to be read by the proofreading run in progress; wait for it or cancel the run.")
         if not isinstance(finding_id, str) or not finding_id.strip():
             raise ProjectError("findingId is required.")
         if decision not in PROOFREADING_DECISIONS:

@@ -12,11 +12,16 @@ import {
   bindCollectionStrip, cancelStripJob, proofreadingFinishedLabel, proofreadingStripProgress,
 } from "../collectionStrip";
 import {
-  cancelProofreading, compactCount, pauseProofreading, proofreading, proofreadingRunning, startProofreading,
-  stopProofreading,
+  cancelProofreading, compactCount, isProofreadingLocked, pauseProofreading, proofreading, proofreadingHoldsOpenBook,
+  proofreadingLockedBooks, proofreadingRunning, startProofreading, stopProofreading,
 } from "../proofreading";
-import { checkingProgress } from "../stores";
-import type { ProofreadingSnapshot } from "../types/proofreading";
+import { checkingProgress, project } from "../stores";
+import type { ProofreadingBook, ProofreadingSnapshot } from "../types/proofreading";
+
+function runBook(bookId: string, state: ProofreadingBook["state"]): ProofreadingBook {
+  return { bookId, bookName: bookId.toUpperCase(), path: `/p/${bookId}`, state, elapsedSeconds: null, findings: 0,
+    bySeverity: {}, chunksDone: 0, chunksTotal: 0, usage: {}, error: null, note: null, completedAt: null };
+}
 
 function snapshot(overrides: Partial<ProofreadingSnapshot> = {}): ProofreadingSnapshot {
   return { jobId: "prj-1", state: "running", paused: false, stage: "Reading chapters 4 to 6", halted: false,
@@ -31,6 +36,7 @@ describe("the top strip during a proofreading run", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     stopProofreading();
+    project.set(null);
     checkingProgress.set({ running: false, percent: 40, label: "", jobId: "", state: "idle", error: "", scope: "chapter" });
   });
 
@@ -49,24 +55,81 @@ describe("the top strip during a proofreading run", () => {
       .toBe("Proofreading stopped: Your ChatGPT plan limit has been reached.");
   });
 
-  it("holds the app while a run is active and lets go when it stops", async () => {
-    api.proofreadingStart.mockResolvedValue(snapshot());
+  // #528 (Joel for the team, 2026-12-01): a run holds only the books it has
+  // still to read. Until then it held the whole app.
+  it("holds the open book while the run has it still to read, and lets go when the run stops", async () => {
+    project.set({ path: "/p/lev", bookId: "lev" } as never);
+    const books = [runBook("gen", "done"), runBook("lev", "running"), runBook("num", "pending")];
+    api.proofreadingStart.mockResolvedValue(snapshot({ books }));
     const unbind = bindCollectionStrip();
     try {
       await startProofreading(null);
       expect(get(proofreadingRunning)).toBe(true);
+      expect(get(proofreadingHoldsOpenBook)).toBe(true);
       expect(get(checkingProgress)).toMatchObject({
         running: true, label: "Proofreading · 3/66 books · Reading chapters 4 to 6" });
       // A new snapshot moves the strip.
-      proofreading.set(snapshot({ completedBooks: 4, stage: "Verifying every finding against the text" }));
+      proofreading.set(snapshot({ books, completedBooks: 4, stage: "Verifying every finding against the text" }));
       expect(get(checkingProgress).label).toBe("Proofreading · 4/66 books · Verifying every finding against the text");
       // The run ends: the hold is released with a line saying how.
-      proofreading.set(snapshot({ state: "succeeded" }));
+      proofreading.set(snapshot({ books, state: "succeeded" }));
       proofreadingRunning.set(false);
       expect(get(checkingProgress)).toMatchObject({ running: false, label: "Proofreading finished" });
     } finally {
       unbind();
     }
+  });
+
+  it("lets the open book go as soon as the run has read it, while the run goes on", async () => {
+    project.set({ path: "/p/lev", bookId: "lev" } as never);
+    api.proofreadingStart.mockResolvedValue(snapshot({ books: [runBook("lev", "running"), runBook("num", "pending")] }));
+    const unbind = bindCollectionStrip();
+    try {
+      await startProofreading(null);
+      expect(get(checkingProgress).running).toBe(true);
+      // Leviticus is finished; Numbers is being read.
+      proofreading.set(snapshot({ completedBooks: 4, books: [runBook("lev", "done"), runBook("num", "running")] }));
+      expect(get(proofreadingRunning)).toBe(true);
+      expect(get(proofreadingHoldsOpenBook)).toBe(false);
+      // Free to edit and align: no hold, and no line that says the run has finished.
+      expect(get(checkingProgress)).toMatchObject({ running: false, label: "", state: "idle" });
+      // Later snapshots of the run do not take the book back.
+      proofreading.set(snapshot({ completedBooks: 4, stage: "Reading chapters 7 to 9", books: [runBook("lev", "done"), runBook("num", "running")] }));
+      expect(get(checkingProgress).running).toBe(false);
+    } finally {
+      unbind();
+    }
+  });
+
+  it("never holds a book that is not in the run, and holds one again when it is opened", async () => {
+    project.set({ path: "/p/psa", bookId: "psa" } as never);
+    api.proofreadingStart.mockResolvedValue(snapshot({ books: [runBook("lev", "running"), runBook("num", "pending")] }));
+    const unbind = bindCollectionStrip();
+    try {
+      await startProofreading(null);
+      expect(get(proofreadingRunning)).toBe(true);
+      expect(get(checkingProgress).running).toBe(false);
+      // The reviewer opens a book the run has still to read.
+      project.set({ path: "/p/num", bookId: "NUM" } as never);
+      expect(get(checkingProgress).running).toBe(true);
+      // And goes back to one it is not reading.
+      project.set({ path: "/p/psa", bookId: "psa" } as never);
+      expect(get(checkingProgress)).toMatchObject({ running: false, state: "idle" });
+    } finally {
+      unbind();
+    }
+  });
+
+  it("says which books a run holds: the ones waiting or being read, and none once it has stopped", () => {
+    proofreading.set(snapshot({ books: [runBook("gen", "done"), runBook("exo", "skipped"), runBook("lev", "running"),
+      runBook("num", "pending"), runBook("deu", "failed")] }));
+    expect([...get(proofreadingLockedBooks)].sort()).toEqual(["lev", "num"]);
+    expect(isProofreadingLocked("LEV")).toBe(true);
+    expect(isProofreadingLocked("gen")).toBe(false);
+    expect(isProofreadingLocked("psa")).toBe(false);
+    expect(isProofreadingLocked("")).toBe(false);
+    proofreading.set(snapshot({ state: "cancelled", books: [runBook("lev", "pending")] }));
+    expect(get(proofreadingLockedBooks).size).toBe(0);
   });
 
   it("sends the strip's Cancel to the proofreading run", async () => {

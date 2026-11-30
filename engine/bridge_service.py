@@ -10802,6 +10802,12 @@ class BridgeEngine:
                     p["chapter"], p["verse"], p["proposal"], p["expectedOriginal"],
                 ))
             if m == Methods.AI_REVIEW_START:
+                # #528: books a proofreading run has finished are open for work
+                # while it goes on, so this is no longer held by the app being
+                # read-only. An AI review beside a run would draw on the same
+                # provider and the same plan allowance: one at a time.
+                if self._proofreading.jobs.active():
+                    raise AIReviewJobConflict("A proofreading run is in progress; wait for it or cancel it.")
                 return EngineResponse.ok(request.id, result=self.start_ai_review_job(
                     p.get("scope", "verse"), p.get("chapter", ""), p.get("verse", ""),
                     p.get("mode", ""),

@@ -6,8 +6,9 @@
 //
 // It polls only while a run is active, every POLL_MS, and not at all
 // otherwise: the performance contract's "zero pollers awake when idle".
-import { get, writable } from "svelte/store";
+import { derived, get, writable } from "svelte/store";
 import { bridge } from "./api/bridgeClient";
+import { project } from "./stores";
 import type { ProofreadingReport, ProofreadingReportBook, ProofreadingSnapshot } from "./types/proofreading";
 
 export const POLL_MS = 1000;
@@ -17,6 +18,26 @@ const ACTIVE = new Set(["queued", "running", "cancelling"]);
 export const proofreading = writable<ProofreadingSnapshot | null>(null);
 /** True while a run is active: book switching, editing and checks are held. */
 export const proofreadingRunning = writable(false);
+
+/** #528: the books the run in progress has still to read, waiting or being
+ *  read, lower case; empty when no run is active. These are the books a run
+ *  holds: it reads their text as it stood when it started and writes their
+ *  findings when each is done. A book it has finished, and one that was never
+ *  in it, it does not touch again, so those are open for work while it runs
+ *  (Joel for the team, 2026-12-01, docs/DECISIONS.md). */
+export const proofreadingLockedBooks = derived(proofreading, ($snapshot) => new Set(
+  $snapshot && ACTIVE.has($snapshot.state)
+    ? $snapshot.books.filter((book) => book.state === "pending" || book.state === "running").map((book) => book.bookId.toLowerCase())
+    : []));
+
+/** Whether the run in progress still holds this book. */
+export function isProofreadingLocked(bookId: string | null | undefined): boolean {
+  return get(proofreadingLockedBooks).has((bookId ?? "").toLowerCase());
+}
+
+/** The open book is one the run still holds: editing and aligning it wait. */
+export const proofreadingHoldsOpenBook = derived([proofreadingLockedBooks, project], ([$locked, $project]) =>
+  $locked.has(($project?.bookId ?? "").toLowerCase()));
 
 /** Each book's recorded run (proofreading.report: read from the recorded runs
  *  alone, no book is opened), or null before the first read. A run's own

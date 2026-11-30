@@ -29341,3 +29341,84 @@ changed, so the sidecars Joel last built are current. The desktop app.
 verse's Edit and Align, and the line at the top when another book is picked,
 which should not say "Could not open book" and should go when the run ends.
 `App.svelte`'s notice has no test that drives it.
+
+## 2026-12-01 — #528: a proofreading run holds only the books it has still to read
+
+Joel asked whether, with a run on two books, he could open the first one and
+edit and align in it once it was finished. He could not: the whole app was
+read-only until the run ended. He asked for it to be built, on this branch.
+Recorded in `docs/DECISIONS.md` (2026-12-01); it changes one line of the #505
+decision.
+
+**The rule.** A run holds a book from the run's start until that book's
+reading ends: the books waiting and the one being read. A book it has
+finished, and a book that was never in it, can be opened, edited and aligned
+while it goes on. A check job, Collection QA, an AI review and a second run
+still wait for the whole run, on every book.
+
+**The two things to check first, from the reply that proposed this.**
+- *The re-check after a save.* It is `verse.runChecks`, a call and not a job,
+  and the engine refuses it only for Greek Room during Collection QA. A test
+  now edits a verse of a finished book during a run and runs it.
+- *Who writes `.bridge/collection.json`.* The run does, in every book's folder,
+  each time it finishes a book, with no lock. Editing, aligning and opening a
+  book do not. Adding books and relinking Paratext do, and both could already
+  be done beside a run. Not changed; written down as a cost.
+
+**Frontend.**
+- `proofreading.ts`: `proofreadingLockedBooks` (the ids waiting or being read
+  in the run in progress), `isProofreadingLocked`, and
+  `proofreadingHoldsOpenBook` (the open book is one of them).
+- `collectionStrip.ts`: the strip sets `checkingProgress.running`, which is
+  what holds editing and aligning everywhere, only while the open book is
+  held. It lets go the moment the run finishes that book, or another book is
+  opened, without the "Proofreading finished" line, which is for the run's end.
+- `App.svelte`: `switchBook` refuses only a book the run still holds, and the
+  notice names the book and says which books can be opened. While a run goes
+  on and the open book is free, a row shows the run's line and percent with
+  "this book is free to work on" and the run's Cancel; it holds nothing. The
+  Checks menu is disabled for the whole run.
+- `ReviewPanel.svelte`: the three AI review buttons are disabled for the whole
+  run, with the reason as their hint.
+- `holdWords.ts`: the hint on a held control now follows the open book being
+  held, not a run being somewhere, and reads "This book is still to be read by
+  the proofreading run: wait for it or cancel the run".
+- The start dialog's and the card's sentences no longer say that editing and
+  switching books wait until the run ends.
+
+**Engine.**
+- `proofreading_jobs.py`: `unfinished_books()`.
+- `proofreading_service.py`: `proofreading.decide` is refused only for a book
+  the run has still to read (it was refused for the whole run).
+- `bridge_service.py`: `ai.review.start` is refused during a run. Until now the
+  read-only app was all that kept it away.
+- The engine still does not refuse an edit of a held book. It never did: the
+  hold on text has been the frontend's since #505.
+
+**Run and watched.**
+- Engine, the full suite: `pytest -n auto --basetemp=C:/t507/bt528full2`, 6148
+  passed, 12 failed, 4 skipped, 3 xfailed in 11 min 36 s. The twelve are the
+  Stage 3 failures expected on this machine and nothing else.
+- New engine tests: in `tests/service/test_proofreading_protocol.py`, **a run
+  held on its second book while the first is edited, re-checked, and a finding
+  of it rejected and restored; an AI review, a check job, Collection QA and a
+  second run all refused; the run then finishing with the first book's report
+  unchanged**, and a decision refused on a book still being read and taken once
+  it is read. In `tests/jobs/test_proofreading_jobs.py`, the held books at each
+  point of a two-book run.
+- Frontend: `npm run check` 0 errors, 0 warnings; `npm run test` 155 files,
+  1599 tests passed (the strip's tests rewritten for the per-book hold: held
+  while the open book is to be read, let go when it is read while the run goes
+  on, never held for a book outside the run and held again when one in it is
+  opened; the hint's words in each case); `npm run build` passed.
+
+**Not run.** The Rust checks (no Rust file changed), the frozen-sidecar smoke
+test (**the engine changed: rebuild the sidecars**), and the desktop app.
+
+**Not verified, for Joel in the desktop app after `build-sidecars.ps1`.** With
+a run on two books: when the first finishes, open it, edit a verse, save, and
+align a verse; the row at the top says the run goes on and the book is free;
+the second book, still being read, refuses to open and says why; AI review and
+the Checks menu are held; Reject works on the finished book. With the open
+book in the run: it is held as before and released when its reading ends,
+without leaving the editor. `App.svelte`'s part has no test that drives it.

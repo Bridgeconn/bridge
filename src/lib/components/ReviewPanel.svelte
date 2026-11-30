@@ -1,5 +1,6 @@
 <script lang="ts">
   import { waitWords } from "../holdWords";
+  import { proofreadingRunning } from "../proofreading";
   import { getContext as getSvelteContext } from "svelte";
   const bridge = getSvelteContext("panel-window") ? bindReviewProject(bridgeApi, getStore(project)?.path || "__no_project__") : bridgeApi;
   import PanelHeader from "./PanelHeader.svelte";
@@ -68,6 +69,8 @@
   // switch; `active` tells it when the paged list is on screen. The tab is
   // always there: showing or hiding the Review panel is the only toggle.
   let lqaCount = 0;
+  /** #528: why AI review cannot be started during a proofreading run. */
+  const AI_WAITS = "A proofreading run is using the AI. Wait for it, or cancel it, before starting an AI review";
   // -- Proofreading (#528) -------------------------------------------------------
   // The open book's proofreading report, read-only: the rows of a report, as
   // on the dashboard, beside the text. Mounted with its tab hidden so the
@@ -380,7 +383,10 @@
     chapter: string = $currentChapter,
     verse: string = $selectedVerse ?? "",
   ) {
-    if (!verse || aiJobBusy) return;
+    // #528: a book the proofreading run has finished is open for work while
+    // the run goes on, but an AI review beside the run would draw on the same
+    // provider and allowance. The engine refuses it too.
+    if (!verse || aiJobBusy || $proofreadingRunning) return;
     const requestedReference = `${$project?.path ?? ""}::${verseKey(chapter, verse)}`;
     // #372: an in-app question, awaited. window.confirm never asked in the
     // installed app (the dialog plugin's async stand-in rejects, and a Promise
@@ -731,7 +737,7 @@
           onStateChanged={nativeCheckStateChanged}
           onReviewLoaded={storedAIReviewLoaded}
           onRerunAIReview={() => void startAIReview("verse")}
-          aiReviewBusy={$checkingProgress.running || aiJobBusy}
+          aiReviewBusy={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
         />
 
         <div class="section">
@@ -931,20 +937,20 @@
               <button
                 class="ai-scope-btn"
                 on:click={() => startAIReview("verse")}
-                disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey) || aiJobBusy}
-                title="Run an evidence-grounded AI review for this verse in the background"
+                disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey) || aiJobBusy || $proofreadingRunning}
+                title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review for this verse in the background"}
               >Verse</button>
               <button
                 class="ai-scope-btn"
                 on:click={() => startAIReview("chapter")}
-                disabled={$checkingProgress.running || aiJobBusy}
-                title="Run an evidence-grounded AI review across every verse in this chapter"
+                disabled={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
+                title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review across every verse in this chapter"}
               >Chapter</button>
               <button
                 class="ai-scope-btn"
                 on:click={() => startAIReview("book")}
-                disabled={$checkingProgress.running || aiJobBusy}
-                title="Run an evidence-grounded AI review across every verse in this book"
+                disabled={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
+                title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review across every verse in this book"}
               >Book</button>
             </div>
           </div>

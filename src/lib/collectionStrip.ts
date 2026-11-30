@@ -5,15 +5,17 @@
 // reaches the collection job, not the chapter job that is not running.
 import { get } from "svelte/store";
 import { cancelCollectionQa, collectionQa, collectionQaRunning, formatDuration } from "./collectionQa";
-import { cancelProofreading, proofreading, proofreadingRunning } from "./proofreading";
+import { cancelProofreading, proofreading, proofreadingHoldsOpenBook, proofreadingRunning } from "./proofreading";
 import { checkingProgress, type CheckingProgress } from "./stores";
 import type { CollectionQaSnapshot } from "./types/collectionQa";
 import type { ProofreadingSnapshot } from "./types/proofreading";
 
 export type StripProgress = Pick<CheckingProgress, "running" | "percent" | "label" | "state">;
 
-/** #505: the same strip for a proofreading run, which holds the app the same
- *  way: "Proofreading · 3/66 books · Reading chapters 4 to 6". */
+/** #505: the same strip for a proofreading run: "Proofreading · 3/66 books ·
+ *  Reading chapters 4 to 6". Since #528 it holds the app only while the open
+ *  book is one the run has still to read; for any other book the same line is
+ *  shown by App as a notice that holds nothing. */
 export function proofreadingStripProgress(snapshot: ProofreadingSnapshot): StripProgress {
   const parts = [`Proofreading · ${snapshot.completedBooks}/${snapshot.totalBooks} books`];
   if (snapshot.state === "cancelling") parts.push("cancelling");
@@ -84,19 +86,28 @@ export function bindCollectionStrip(): () => void {
   });
   // #505: a proofreading run holds the strip the same way. The engine never
   // runs the two at once, so they do not compete for it.
+  // #528: but only while the open book is one the run has still to read (it
+  // is waiting or being read). A book the run has finished, and one that was
+  // never in it, are open for work while the run goes on with the others.
   let proofreadingHeld = false;
-  const stopProofreadingRunning = proofreadingRunning.subscribe((running) => {
+  const stopProofreadingRunning = proofreadingHoldsOpenBook.subscribe((holds) => {
     const snapshot = get(proofreading);
-    if (running && snapshot) {
+    if (holds && snapshot) {
       proofreadingHeld = true;
       checkingProgress.update((p) => ({ ...p, ...proofreadingStripProgress(snapshot) }));
-    } else if (!running && proofreadingHeld) {
+    } else if (!holds && proofreadingHeld) {
       proofreadingHeld = false;
-      checkingProgress.update((p) => ({ ...p, running: false, label: proofreadingFinishedLabel(snapshot), state: "succeeded" }));
+      // Let go because the run stopped, or because it goes on and this book
+      // is no longer its own (it was finished, or another book was opened).
+      // Judged by the snapshot: proofreadingRunning is set just after it.
+      const goesOn = Boolean(snapshot) && ["queued", "running", "cancelling"].includes(snapshot!.state);
+      checkingProgress.update((p) => (goesOn
+        ? { ...p, running: false, label: "", state: "idle" }
+        : { ...p, running: false, label: proofreadingFinishedLabel(snapshot), state: "succeeded" }));
     }
   });
   const stopProofreadingSnapshot = proofreading.subscribe((snapshot) => {
-    if (proofreadingHeld && snapshot && get(proofreadingRunning)) {
+    if (proofreadingHeld && snapshot && get(proofreadingRunning) && get(proofreadingHoldsOpenBook)) {
       checkingProgress.update((p) => ({ ...p, ...proofreadingStripProgress(snapshot) }));
     }
   });

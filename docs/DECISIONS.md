@@ -2082,3 +2082,76 @@ counts the dashboard and the report show.
 **Revisit when:** the maintainer is back; when a second person works on the
 same book's findings; and before rejections are allowed to change anything
 other than what the Review tab lists.
+
+## 2026-12-01 — A proofreading run holds only the books it has still to read (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team, on the authority he reported on
+2026-11-30. It changes one line of the 2026-11-25 entry (#505): "The app is
+read-only while it runs, as during Collection QA." For the maintainer to look
+at with the rest.
+
+**What was asked.** The team, working while a run went on, could not open a
+book or align a verse, for as long as the run lasted; a run of a whole Bible is
+hours. Joel asked that a book the run has finished be open for work at once.
+
+**Decision.** A run holds a book from its start until that book's reading
+ends: the books waiting their turn and the one being read. Every other book of
+the project can be opened, edited and aligned while the run goes on: the ones
+it has finished, and the ones that were never in it.
+
+**Why that line and not another.** It is where the run stops touching a book.
+A run reads each chosen book's text as it stood when the run started, and
+writes that book's findings when its reading ends; after that it neither reads
+nor writes the book again. A book that was not chosen is copied once at the
+start, as imported, for the whole-translation counts, and never again. So work
+on those books cannot disturb the run, and the run cannot disturb the work.
+
+**What still waits for the whole run, on every book:** a check job (a chapter's
+or a book's), Collection QA, an AI review, and another proofreading run. The
+engine refuses each. The first two and the last already were; AI review is
+refused since this decision, because until now the read-only app was what kept
+it away, and a review beside a run would draw on the same provider and the same
+plan allowance. A verse's own re-check after a save, and Greek Room on one
+verse, are not jobs and run as usual.
+
+**What does not change.** A book the run has still to read is held exactly as
+the whole app was: no opening it from another book, no editing, no aligning, no
+Accept or Reject on its findings. The hold is in the frontend, as it has been
+since #505; the engine does not refuse an edit of such a book, and did not
+before. It does refuse `proofreading.decide` for one, since that book's
+findings are about to be rewritten.
+
+**Rules out:**
+- Unlocking a book that is waiting or being read. Its findings would be about
+  a text the reviewer was changing under the run.
+- Starting a check job, Collection QA, an AI review or a second run beside a
+  run, for any book.
+
+**Costs, known when this was taken:**
+- **A finished book's report is about the text the run read.** A verse edited
+  afterwards still has its findings; the Review tab marks a proposal whose
+  words are gone as "Verse changed" or "Applied", and the next reading sees the
+  book has changed and reads it again.
+- Alignment with AI, an AI explanation of a finding and the other AI features
+  that are not an AI review are not refused during a run. They are a person's
+  click on one verse or one job, and they share the provider with the run. Not
+  looked at as a load question.
+- `.bridge/collection.json` is rewritten in every book's folder each time the
+  run finishes a book, with no lock. Editing, aligning and opening a book do
+  not write that file; adding books to the project and relinking Paratext do,
+  and both could be done beside a run before this decision as well. A write
+  that met the run's would lose one of the two updates.
+- The rule is harder to say than "read-only": which books are free depends on
+  where the run has got to. The book list shows it (a spinner, a still ring, a
+  report icon), and the notice on a held book names the two ways out.
+- It was built and tested against a scripted reader: one test holds a run on
+  its second book and edits, re-checks and decides on the first. Nobody has yet
+  worked in a real project while a real run went on.
+
+**Not decided here:** holding less than a whole book (a chapter being read);
+letting a run start while a check job or an AI review is going; an engine-side
+refusal of edits to a held book; a lock on `.bridge/collection.json`.
+
+**Revisit when:** the maintainer is back; after the first real run with people
+working beside it; and if a lost update to `.bridge/collection.json` is ever
+seen.

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { PROOFREADING_HOLD, waitWords } from "../holdWords";
-  import { proofreadingRunning } from "../proofreading";
+  import { proofreadingHoldsOpenBook } from "../proofreading";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { savedBookWorkspace, rememberScroll, flushWorkspace } from "../projectWorkspace";
@@ -386,7 +386,7 @@
 
   function buildVerseMenuActions(verse: string, hasSelection = false,
     word: { word: string; start: number; end: number } | null = null) {
-    const busyTitle = $proofreadingRunning ? PROOFREADING_HOLD
+    const busyTitle = $proofreadingHoldsOpenBook ? PROOFREADING_HOLD
       : "Wait for background checking, editing or a running AI review to finish";
     const alreadyEditingThis = $editingChapter === $currentChapter && $editingVerse === verse;
     const editBlocked = $checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey);

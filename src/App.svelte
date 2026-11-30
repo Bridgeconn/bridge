@@ -88,12 +88,12 @@
   import { languageQaChannel, nudgeLanguageQa, startLanguageQaInline } from "./lib/languageQaInline";
   import { showLanguageQaTab } from "./lib/languageQaPanelUi";
   import { collectionQa, collectionQaRunning, stopCollectionQa } from "./lib/collectionQa";
-  import { proofreadingRunning, stopProofreading } from "./lib/proofreading";
+  import { isProofreadingLocked, proofreading, proofreadingRunning, stopProofreading } from "./lib/proofreading";
   import { proofreadingTarget, showProofreadingTab } from "./lib/proofreadingPanelUi";
   import { revealProofreadingText } from "./lib/proofreadingReveal";
   import { selectedCollectionChecks } from "./lib/checkSelection";
   import { estimateReportSeconds, recordReportBuild } from "./lib/reportEstimate";
-  import { bindCollectionStrip, cancelStripJob } from "./lib/collectionStrip";
+  import { bindCollectionStrip, cancelStripJob, proofreadingStripProgress } from "./lib/collectionStrip";
   import { prepareDetail, prepareProgress } from "./lib/openProgress";
   import { startUpdates, stopUpdates, updateStatus } from "./lib/updates";
 
@@ -1216,13 +1216,17 @@
       bookOpenNotice = "Collection QA is running. Pause or cancel it before switching books.";
       return false;
     }
-    if ($proofreadingRunning) {
-      bookOpenError = "";
-      bookOpenNotice = "A proofreading run is in progress. Books cannot be switched until it ends: wait for it, or cancel it.";
-      return false;
-    }
     const siblings = $project.importedProjects;
     const destination = siblings?.find((book) => book.path === path);
+    // #528: a proofreading run holds only the books it has still to read.
+    // One it has finished, and one that was never in it, open as usual.
+    const wantedId = destination?.bookId ?? bookProgress.find((book) => book.path === path)?.bookId ?? "";
+    if (isProofreadingLocked(wantedId)) {
+      bookOpenError = "";
+      bookOpenNotice = `${destination?.bookName || wantedId.toUpperCase()} is still to be read by the proofreading run. `
+        + "It can be opened when its reading ends, or cancel the run. Books already read, and books not in the run, can be opened now.";
+      return false;
+    }
     perfBegin("book.switch", destination?.bookId ?? "");
     openingBook = destination?.bookName ?? "book";
     openingDetail = "";
@@ -1844,6 +1848,21 @@
       <span class="grow" />
       <button class="progress-action" on:click={() => (bookOpenNotice = "")}>Dismiss</button>
     </div>
+  {:else if $proofreadingRunning && $proofreading && !$checkingProgress.running && screen !== "dashboard"}
+    <!-- #528: a proofreading run goes on, and the open book is not one it
+         still holds (it was finished, or was never in the run). The run is
+         shown, with its Cancel, and nothing here is held by it. -->
+    {@const run = proofreadingStripProgress($proofreading)}
+    <div class="progress-row checking-row" role="status">
+      <div class="spin" />
+      <span class="progress-label" title={`${run.label}. This book is not waiting for it: it can be edited and aligned.`}>
+        {run.label} — {run.percent}% · this book is free to work on
+      </span>
+      <div class="track"><div class="fill" style="width:{run.percent}%" /></div>
+      <button class="progress-action cancel-action" on:click={cancelChecks} disabled={run.state === "cancelling"}>
+        {run.state === "cancelling" ? "Cancelling…" : "Cancel"}
+      </button>
+    </div>
   {:else if $checkingProgress.running && screen !== "dashboard"}
     <!-- The dashboard shows a run in its own cards: Collection QA in the
          header bar, a book's job in the report card. Every other screen
@@ -1937,7 +1956,7 @@
            breadcrumb's, Export and Settings the top bar's. -->
       <ActivityBar>
       <CheckMenu rail
-        disabled={Boolean(activeJobId) || $checkingProgress.running}
+        disabled={Boolean(activeJobId) || $checkingProgress.running || $proofreadingRunning}
         verse={$selectedVerse ? `${$currentChapter}:${$selectedVerse}` : ""}
         chapter={$currentChapter}
         onRunChapter={runChapterChecks}

@@ -168,6 +168,19 @@ class ProofreadingJobManager:
             job = self._jobs.get(self._active_id or "")
             return job is not None and job.state not in TERMINAL_STATES
 
+    def unfinished_books(self) -> set[str]:
+        """The books the run in progress has still to read, waiting or being
+        read, lower case; empty when no run is active (#528). These are the
+        books a run holds: it reads their text as it stood when it started and
+        writes their findings when each is done. A book it has finished, and
+        one that was never in it, it does not touch again."""
+        with self._lock:
+            job = self._jobs.get(self._active_id or "")
+        if job is None or job.state in TERMINAL_STATES:
+            return set()
+        with job.lock:
+            return {str(b["bookId"]).lower() for b in job.books if b["state"] in {"pending", "running"}}
+
     def start(self, spec: ProofreadingJobSpec, *, prepare: Prepare, run_book: RunBook, record_run: RecordRun,
               finish: Optional[Callable[[], None]] = None,
               halt: Optional[Callable[[], str]] = None) -> dict[str, Any]:

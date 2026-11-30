@@ -69,6 +69,8 @@ def test_the_runs_percent_counts_the_book_in_hand():
     job_id = started["jobId"]
 
     assert at["rut"].wait(10)
+    # #528: both books are the run's while it has them still to read.
+    assert manager.unfinished_books() == {"rut", "jon"}
     reading = manager.status(job_id)
     # One part, in hand: a quarter of the first of two books.
     assert reading["percent"] == 12 and reading["completedBooks"] == 0
@@ -77,6 +79,8 @@ def test_the_runs_percent_counts_the_book_in_hand():
 
     step["rut"].set()
     assert at["jon"].wait(10)
+    # Ruth is finished: the run does not touch it again, so it is no longer held.
+    assert manager.unfinished_books() == {"jon"}
     verifying = manager.status(job_id)
     # One book finished, and two thirds of the other: not 100 until it is recorded.
     assert verifying["percent"] == 83 and verifying["completedBooks"] == 1
@@ -86,5 +90,10 @@ def test_the_runs_percent_counts_the_book_in_hand():
     step["jon"].set()
     _wait(lambda: manager.status(job_id)["state"] == "succeeded")
     finished = manager.status(job_id)
+    assert manager.unfinished_books() == set()
     assert finished["percent"] == 100
     assert [b["percent"] for b in finished["books"]] == [100, 100]
+
+
+def test_no_run_holds_no_book():
+    assert ProofreadingJobManager().unfinished_books() == set()

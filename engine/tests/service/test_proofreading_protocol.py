@@ -492,3 +492,85 @@ def test_a_cancelled_second_reading_keeps_the_report_the_book_had(tmp_path, coll
     assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"] == before
     assert call(engine, "proofreading.report")["result"]["books"] == record_before
 
+
+def test_a_finished_book_is_open_for_work_while_the_run_reads_the_next(tmp_path, collection):
+    """#528 (Joel for the team, 2026-12-01): a run holds only the books it has
+    still to read. With Ruth finished and Jonah being read, Ruth can be
+    edited, re-checked and decided on; an AI review, a check job and a
+    second run still wait for the run. The run ends as if nothing happened."""
+    engine = _engine(tmp_path, collection["rut"])
+    _with_reference(engine, tmp_path)
+    entered, release = threading.Event(), threading.Event()
+
+    def reader(name, instructions, text):
+        if "BOOK: JON" in text and name != "proofreading_verdicts":
+            entered.set()
+            assert release.wait(60), "the test never let Jonah's request finish"
+        return _reader(name, instructions, text)
+
+    engine._ai_transport = scripted_transport(reader)
+    started = call(engine, "proofreading.start", {})
+    assert started["success"], started
+    assert entered.wait(120), "the run never reached Jonah"
+    try:
+        during = call(engine, "proofreading.status", {"jobId": started["result"]["jobId"]})["result"]
+        assert [(b["bookId"], b["state"]) for b in during["books"]] == [("rut", "done"), ("jon", "running")]
+
+        # Ruth's report is there, and a finding of it can be rejected and restored.
+        rows = call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"]
+        assert rows
+        rejected = call(engine, "proofreading.decide", {"findingId": rows[0]["id"], "decision": "rejected"})
+        assert rejected["success"], rejected
+        assert call(engine, "proofreading.decide", {"findingId": rows[0]["id"], "decision": "restored"})["success"]
+
+        # Ruth can be edited, and the re-check that follows a save runs.
+        before = call(engine, "verse.get", {"chapter": "2", "verse": "2"})["result"]["text"]
+        edited = call(engine, "verse.edit", {"chapter": "2", "verse": "2", "newText": before + " ஆமென்.",
+                                           "expectedOldText": before})
+        assert edited["success"], edited
+        assert call(engine, "verse.runChecks", {"chapter": "2", "verse": "2", "checks": ["local"]})["success"]
+        assert call(engine, "verse.get", {"chapter": "2", "verse": "2"})["result"]["text"] == before + " ஆமென்."
+
+        # What still waits for the run, on every book.
+        review = call(engine, "ai.review.start", {"scope": "verse", "chapter": "1", "verse": "1"})
+        assert not review["success"] and "proofreading run is in progress" in review["error"]["message"]
+        assert not call(engine, "checks.start", {"scope": "chapter", "chapters": ["1"]})["success"]
+        assert not call(engine, "collection.runChecks", {})["success"]
+        assert not call(engine, "proofreading.start", {"books": ["rut"]})["success"]
+    finally:
+        release.set()
+    finished = wait_for_proofreading(engine, started["result"]["jobId"])
+    assert finished["state"] == "succeeded"
+    assert [(b["bookId"], b["state"]) for b in finished["books"]] == [("rut", "done"), ("jon", "done")]
+    # Ruth's report is the one the run made of the text it read; the edit came after.
+    assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"] == rows
+
+
+def test_a_book_the_run_has_still_to_read_takes_no_decision(tmp_path, collection):
+    """The other half: while the run has the open book still to read, its
+    findings are about to be rewritten, and a decision on them is refused."""
+    engine = _engine(tmp_path, collection["jon"])
+    _with_reference(engine, tmp_path)
+    assert _run(engine, books=["jon"])["state"] == "succeeded"
+    target = call(engine, "proofreading.rows", {"bookId": "jon"})["result"]["rows"][0]
+    entered, release = threading.Event(), threading.Event()
+
+    def reader(name, instructions, text):
+        entered.set()
+        assert release.wait(60), "the test never let the request finish"
+        return _reader(name, instructions, text)
+
+    engine._ai_transport = scripted_transport(reader)
+    started = call(engine, "proofreading.start", {"books": ["jon"], "force": True})
+    assert started["success"], started
+    assert entered.wait(120), "no request was sent"
+    try:
+        refused = call(engine, "proofreading.decide", {"findingId": target["id"], "decision": "rejected"})
+        assert not refused["success"]
+        assert "still to be read by the proofreading run" in refused["error"]["message"]
+    finally:
+        release.set()
+    assert wait_for_proofreading(engine, started["result"]["jobId"])["state"] == "succeeded"
+    assert call(engine, "proofreading.rows", {"bookId": "jon"})["result"]["rejected"] == []
+    # Once the run has read it, the book takes decisions again.
+    assert call(engine, "proofreading.decide", {"findingId": target["id"], "decision": "rejected"})["success"]
