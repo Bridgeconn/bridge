@@ -29530,10 +29530,15 @@ under them with why they were left.
   is still counted once in the lifetime totals (`count_new`).
 - *The dashboard's row icon could start a second run before the first start
   returns.* The engine refuses a second run; the reviewer sees that message.
-- *A finding on verse "3a" where the chapter holds "3-4".* `sameVerse` and
-  `resolveVerse` read "3a" as verse 3; no case in hand shows it failing.
-- *A detached Review window would not see the dashboard's refresh.* There is
-  no detached Review window; only alignment has one.
+- *A finding on verse "3a" where the chapter holds "3-4" lands on the
+  chapter's first verse.* True: `resolveVerse` (`goTo.ts`) resolves a typed
+  number into a bridge, not a lettered id. It is Go to's function too, so it
+  is not changed here. The reading and Bridge take their verse ids from the
+  same USFM, so the two should rarely differ; no report in hand has the case.
+- *A Review panel shown in its own window does not re-read the report when a
+  run ends.* True: a separate window has its own stores, and the main
+  window's polling does not reach it. The tab reads the report again when it
+  is opened or the book changes. Left as a known limit.
 - *Text contrast of the warning, severity and rejected colours.* These are the
   app's colour tokens, used on every page; changing them is a design pass of
   its own, not this pull request's.
