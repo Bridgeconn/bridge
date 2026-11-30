@@ -233,7 +233,7 @@ mark.m-tn.m-tw { border-bottom-color: var(--tn); box-shadow: inset 0 -1px 0 var(
    (proofreadingAccept.ts). That selection is green, so the words that were
    put in are told from the rest; a textarea cannot colour part of its text
    any other way. */
-textarea[data-proofread-proposal]::selection { background-color: #bbf7d0; color: #14532d; }
+textarea[data-proofread-proposal]::selection, input[data-proofread-proposal]::selection { background-color: #bbf7d0; color: #14532d; }
 mark.reveal-flash { animation: reveal-flash 1.2s ease-out; }
 @keyframes reveal-flash {
   0%, 35% { background: var(--accent-bg); box-shadow: 0 0 0 4px var(--accent-bg); }

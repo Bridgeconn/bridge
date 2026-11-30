@@ -53,6 +53,9 @@
   ].filter(Boolean).join(" · ");
   $: hasMore = Boolean(row.explanation || row.referenceNote || extra);
   $: offersAccept = !rejected && canAccept && state !== "applied" && state !== "changed";
+  // What Accept opens: the verse, or the heading's or the introduction line's own editor.
+  $: what = isIntroduction(row.chapter) || row.location === "Introduction" ? "introduction line"
+    : row.location === "Heading" ? "heading" : "verse";
   $: detailsId = `proofreading-details-${row.id}`;
 </script>
 
@@ -64,7 +67,7 @@
     {#if rejected}
       <span class="state set-aside" use:tooltip={"A reviewer rejected this finding. It is still in the report"}>Rejected</span>
     {:else if state === "applied"}
-      <span class="state applied" use:tooltip={"The proposal's words are in the verse now"}><UiIcon name="check" />Applied</span>
+      <span class="state applied" use:tooltip={`The proposal's words are in the ${what} now`}><UiIcon name="check" />Applied</span>
     {:else if state === "changed"}
       <span class="state changed" use:tooltip={"The quoted words are no longer in the verse: it was edited since the reading"}>Verse changed</span>
     {/if}
@@ -89,7 +92,7 @@
       {:else}
         {#if offersAccept}
           <button type="button" class="ui-btn small success" disabled={Boolean(acceptBlocked)}
-            use:tooltip={acceptBlocked || "Open the verse for editing with this proposal in place of the quoted words. Nothing is saved until you save the verse"}
+            use:tooltip={acceptBlocked || `Open the ${what} for editing with this proposal in place of the quoted words. Nothing is saved until you save it`}
             on:click={onAccept}><UiIcon name="check" />Accept</button>
         {/if}
         {#if canDecide}

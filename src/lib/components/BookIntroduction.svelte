@@ -10,6 +10,10 @@
   import { styleClasses, withStyleSpans } from "../utils/verseStyles";
   import { withNoteMarkers, type VersePiece } from "../utils/usfmNotes";
   import type { IntroEntry } from "../types/finding";
+  import { tick } from "svelte";
+  import {
+    introductionLines, lineOutcome, lineProposalRequest, markProposalField, placeProposal, type LineProposalRequest,
+  } from "../proofreadingAccept";
 
   /**
    * The book's introduction above its first chapter (#507): `\imt`, `\is`,
@@ -25,6 +29,11 @@
    *
    * The introduction is not Scripture and is not part of any verse: nothing
    * in it selects a verse, is checked, or is offered for alignment.
+   *
+   * #528: Accept on a proofreading finding that is in the introduction opens
+   * the line that holds its words in this same editor, with the proposal in
+   * place and selected (`lineProposalRequest`). The reviewer saves or cancels
+   * as for any edit of a line; nothing is saved by the request.
    */
   let entries: IntroEntry[] = [];
   let loadedFor = "";
@@ -34,6 +43,8 @@
   let error = "";
   /** Marker problems the engine saw in the last saved line, by entry index. */
   let warnings: { index: number; items: string[] } | null = null;
+  let root: HTMLElement | undefined;
+  let loaded = false;
 
   $: bookKey = $project ? `${$project.path}\n${$project.bookId}` : "";
   $: if (bookKey !== loadedFor) void load(bookKey);
@@ -46,6 +57,7 @@
     entries = [];
     editingIndex = null;
     warnings = null;
+    loaded = false;
     if (!key) return;
     try {
       const result = await bridge.bookIntroduction();
@@ -56,6 +68,37 @@
       // verses below must still open.
       if (loadedFor === key) entries = [];
     }
+    if (loadedFor === key) loaded = true;
+  }
+
+  // #528: the lines as stored, for the Proofreading tab to tell a proposal
+  // that is already in from one that is not. Null until they have been read.
+  $: introductionLines.set(loaded ? entries.map((entry) => entry.text) : null);
+
+  $: if ($lineProposalRequest?.kind === "introduction") void takeProposal($lineProposalRequest);
+
+  /** Open the line that holds a finding's words, with its proposal in place. */
+  async function takeProposal(request: LineProposalRequest): Promise<void> {
+    lineProposalRequest.set(null);
+    const refuse = (message: string) => request.answer({ opened: false, replaced: false, message });
+    if (!shown) return refuse("The introduction is not on screen. It is shown above the book's first chapter.");
+    if (busy) return refuse("A check or a save is in progress. Wait for it to end.");
+    if (editingIndex !== null) return refuse("Save or cancel the introduction line you are editing first.");
+    const holding = entries.filter((entry) => entry.text.includes(request.row.original));
+    if (holding.length === 0) return refuse("These words are not in the introduction as it is stored (a marker may stand among them). Edit the line by hand.");
+    if (holding.length > 1) return refuse(`These words stand in ${holding.length} lines of the introduction. Edit the right one by hand.`);
+    const entry = holding[0];
+    const placed = placeProposal(entry.text, request.row);
+    introOpen.set(true);
+    start(entry);
+    if (placed.at >= 0) text = placed.next;
+    await tick();
+    const area = root?.querySelector<HTMLTextAreaElement>("textarea");
+    if (area) {
+      if (placed.at >= 0) markProposalField(area, placed.at, request.row.suggested.length);
+      if (typeof area.scrollIntoView === "function") area.scrollIntoView({ block: "center" });
+    }
+    request.answer(lineOutcome("introduction line", placed, "Ctrl+Enter"));
   }
 
   /** The line's text as styled pieces and note callouts, from its display. */
@@ -126,7 +169,7 @@
 </script>
 
 {#if shown}
-  <section class="book-intro" aria-label="Book introduction">
+  <section class="book-intro" aria-label="Book introduction" bind:this={root}>
     <button type="button" class="intro-toggle" aria-expanded={$introOpen}
       on:click={() => introOpen.update((open) => !open)}>
       <span class="chevron" aria-hidden="true">{$introOpen ? "▾" : "▸"}</span>

@@ -29422,3 +29422,63 @@ the second book, still being read, refuses to open and says why; AI review and
 the Checks menu are held; Reject works on the finished book. With the open
 book in the run: it is held as before and released when its reading ends,
 without leaving the editor. `App.svelte`'s part has no test that drives it.
+
+## 2026-12-01 — #528: Accept for the introduction, headings, footnotes and cross-references
+
+Joel, after testing: a finding in the introduction has no Accept; build it,
+and for anything else that needs it. Recorded in `docs/DECISIONS.md`
+(2026-12-01, "for every text that has an editor"). Done on
+`proofread-per-book-528` and merged into `review-panel-restyle-529`, which is
+stacked on it.
+
+**What a proofreading finding can be in:** a verse's words, a footnote, a
+cross-reference, a heading, the introduction (`location`). Until now only the
+first had Accept.
+
+- **Footnote and cross-reference.** A note is part of the verse's stored
+  string (`\f ... \f*`), which is what the verse editor edits. `acceptKind`
+  now sends these down the verse path that was already there: the quoted
+  words are looked for in the stored string, where the note is.
+- **Heading.** `HeadingRow` keeps its editing state to itself, so it is asked,
+  not driven: `lineProposalRequest` names the heading (chapter, the verse it
+  introduces, its place), the row that matches opens its editor with the
+  proposal in and selected, and answers. Which heading is found by the quoted
+  words among the chapter's headings (`chapterHeadings`), not by the verse the
+  reading named, which follows another rule than Bridge's.
+- **Introduction.** `BookIntroduction` is asked the same way: it finds the one
+  line that holds the words, unfolds the introduction if it is folded, opens
+  that line's editor with the proposal in and selected, and brings it into
+  view. It also publishes its lines as stored (`introductionLines`) so the
+  Proofreading tab can tell a proposal that is already in.
+- **The tab** goes to where the text is first (the verse; the heading's
+  chapter; chapter 1 for the introduction), then asks. A request nobody takes
+  within a second and a half is answered "not on screen" and withdrawn.
+- **`proposalState`** reads a heading's and the introduction's state from
+  their own text. For those two it says "applied" or "open", and nothing when
+  it finds neither.
+- **The card** names what Accept opens (the verse, the heading, the
+  introduction line), and the green selection now applies to a one-line field
+  too (`input[data-proofread-proposal]`).
+
+No engine change: the three writers and both #507 editors were there.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1615 tests passed. New: in `proofreadingAccept.test.ts`, which editor
+each kind of finding goes to, a footnote's proposal placed in the stored
+string, a heading asked by its words and not by the reading's verse, no
+guessing between two headings, the introduction's request timing out and
+being withdrawn; in `HeadingRow.test.ts` and `BookIntroduction.test.ts`, the
+editor opened with the proposal in and selected, **the save going through
+`heading.edit` and `book.introduction.edit` with the text the edit started
+from**, words that stand twice or behind a marker, a check in progress,
+another chapter; in the tab's test, Accept on an introduction's finding going
+to chapter 1 and asking. `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed, so no sidecar rebuild is needed for this part). The desktop app.
+
+**Not verified, for Joel in the desktop app.** Accept on an Intro finding: the
+introduction unfolds, the right line opens with the proposal selected in
+green, Ctrl+Enter saves it and the card says Applied. The same on a heading
+(Enter saves). A footnote finding: the proposal lands inside the note in the
+verse editor. A finding whose words stand in two lines.

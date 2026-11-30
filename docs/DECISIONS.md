@@ -2155,3 +2155,69 @@ refusal of edits to a held book; a lock on `.bridge/collection.json`.
 **Revisit when:** the maintainer is back; after the first real run with people
 working beside it; and if a lost update to `.bridge/collection.json` is ever
 seen.
+
+## 2026-12-01 — Accept on a proofreading finding, for every text that has an editor (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team, on the authority he reported on
+2026-11-30. It widens the Accept entry of that day, which ruled out "findings
+outside a verse's own words: a heading's, a footnote's, a cross-reference's and
+the introduction's" and listed them under "not decided".
+
+**What was asked.** A finding in a book's introduction had no Accept. Joel
+asked for it there, and wherever else it was missing.
+
+**Decision.** Accept is offered on any finding that has a proposal and whose
+text has an editor in Bridge, and it opens that editor, with the proposal in
+place of the quoted words and selected:
+
+| The finding is in | The editor | Its writer |
+|---|---|---|
+| a verse's words | the verse editor | `verse.edit` |
+| a footnote or a cross-reference | the verse editor: a note is part of the verse's stored string | `verse.edit` |
+| a heading | that heading's own editor (#507) | `heading.edit` |
+| the introduction | that line's own editor (#507) | `book.introduction.edit` |
+
+The reviewer changes the text further if they wish and saves, or cancels.
+Nothing is saved by Accept.
+
+**Why this is the same decision and not a new kind.** Each editor and each
+writer existed before; #507 decided that a reviewer may change a heading's and
+an introduction line's text from the editor, by "a human's explicit save,
+journalled, and refused when the text changed meanwhile". Accept does the
+first keystrokes of such an edit and stops. #507 left "any automatic edit of
+these" undecided; this is not one, since nothing is written until the reviewer
+saves.
+
+**How the text is found.** By the finding's quoted words, which must stand
+once. For a heading the search is over the chapter's headings, not the verse
+the reading named: the reading attaches a heading to a verse by its own rule,
+and Bridge keeps it with the verse it introduces. For the introduction it is
+over the lines Bridge shows. Words that stand in two headings or two lines, or
+in none as stored (a marker among them), open nothing, and the card says to
+make the change by hand.
+
+**Rules out, as before:** a write without the reviewer's save; more than one
+finding at a time; guessing between two places. **And for these two:**
+changing a heading's or a line's marker, and adding or removing one. Accept
+only replaces words inside a line that is there.
+
+**Costs, known when this was taken:**
+- The findings are still unvalidated (#505), and an introduction or a heading
+  is where a reader's proposal is most a matter of style.
+- A note's proposal is placed in the verse's stored string. If the same words
+  stand once in the verse and the note is elsewhere, the proposal goes where
+  the words are: the reviewer sees it selected before saving, and that is the
+  safeguard.
+- For a heading or the introduction, "Applied" is shown only when the
+  proposal's words are found. When neither the words nor the proposal are
+  found, the card says nothing and keeps Accept, which then answers that the
+  words are not there. The reading's idea of a heading is not always Bridge's,
+  so "changed" could not be claimed.
+- The Paratext review queue's introduction region is still Paratext-only
+  (#429); nothing here sends an accepted change to Paratext.
+
+**Not decided here:** recording acceptances; one-click or bulk forms; a
+finding whose text has no editor in Bridge (the book's title lines in
+`headers.json`).
+
+**Revisit when:** the maintainer is back, with the entries of 2026-11-30.

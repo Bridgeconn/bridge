@@ -10,10 +10,11 @@
    *  as the dashboard does, and turns none into a check finding; the other
    *  tabs' findings and their decisions are a different thing and are not
    *  mixed with these. It writes nothing and stores nothing. Accept (Joel
-   *  for the team, 2026-11-30, docs/DECISIONS.md) opens the finding's verse
-   *  in the verse editor with the proposal in place of the quoted words: the
-   *  reviewer changes it if they wish and saves it there, as any edit, or
-   *  cancels. Whether a proposal has been taken is read off the verse's
+   *  for the team, 2026-11-30 and 2026-12-01, docs/DECISIONS.md) opens the
+   *  finding's text in the editor it already has (the verse editor; a
+   *  heading's; an introduction line's) with the proposal in place of the
+   *  quoted words: the reviewer changes it if they wish and saves it there,
+   *  as any edit, or cancels. Whether a proposal has been taken is read off the verse's
    *  text, so there is no decision to keep for it. Reject is kept: it sets a
    *  finding aside (proofreading.decide, the book's workbench, this computer
    *  only), out of the lists and the counts and into a Rejected list at the
@@ -34,8 +35,9 @@
     isIntroduction, proofreadingArrivals, proofreadingTarget, sameVerse, severityTone,
   } from "../proofreadingPanelUi";
   import { clearProofreadingHighlight, revealProofreadingText } from "../proofreadingReveal";
-  import { isVerseTextFinding, openProofreadingProposal, proposalState } from "../proofreadingAccept";
-  import { checkingProgress, verseTexts } from "../stores";
+  import { acceptKind, introductionLines, openProofreadingProposal, proposalState } from "../proofreadingAccept";
+  import { checkingProgress, headingsByVerse, verseTexts } from "../stores";
+  import { introOpen } from "../editorPrefs";
   import { editingVerse } from "../verseEditor";
   import type { ProofreadingReportBook, ProofreadingRow } from "../types/proofreading";
 
@@ -144,7 +146,7 @@
 
   // Where each proposal stands, read from the verses that are loaded: no
   // record of it is kept anywhere.
-  $: states = new Map(rows.map((row) => [row.id, proposalState(row, $verseTexts)]));
+  $: states = new Map(rows.map((row) => [row.id, proposalState(row, $verseTexts, $headingsByVerse, $introductionLines)]));
   $: acceptBlocked = $checkingProgress.running ? "A check or a run is in progress"
     : $editingVerse ? "Save or cancel the verse you are editing first" : "";
   /** What the last Accept or Reject did, under the card it was pressed on. */
@@ -170,9 +172,13 @@
   async function accept(row: ProofreadingRow): Promise<void> {
     acceptNote = null;
     clearProofreadingHighlight();
-    if (chapter !== row.chapter || !sameVerse(row.verse, verse)) {
-      await onNavigate(row.book || bookId, row.chapter, row.verse);
-    }
+    // The editor goes to where the finding's text is first: its verse, its
+    // heading's chapter, or chapter 1, above which the introduction is shown.
+    const kind = acceptKind(row);
+    const target = proofreadingTarget(row);
+    const there = kind === "verse" ? chapter === row.chapter && sameVerse(row.verse, verse) : chapter === target.chapter;
+    if (!there) await onNavigate(row.book || bookId, target.chapter, target.verse);
+    if (kind === "introduction") introOpen.set(true);
     const outcome = await openProofreadingProposal(row);
     acceptNote = { id: row.id, text: outcome.message };
   }
@@ -211,7 +217,7 @@
         <h4>On {code} {chapter}:{verse} <span class="count">{here.length}</span></h4>
         {#each here as row (row.id)}
           <ProofreadingFindingCard {row} current onOpen={() => void open(row)}
-            state={states.get(row.id)} canAccept={canEdit && Boolean(row.suggested) && isVerseTextFinding(row)} {acceptBlocked}
+            state={states.get(row.id)} canAccept={canEdit && Boolean(row.suggested) && acceptKind(row) !== null} {acceptBlocked}
             onAccept={() => void accept(row)} note={acceptNote?.id === row.id ? acceptNote.text : ""}
             rejected={rejected.has(row.id)} canDecide={canEdit} {decideBlocked}
             onReject={() => void decide(row, "rejected")} onRestore={() => void decide(row, "restored")} />
@@ -225,7 +231,7 @@
       {#if scope === "book"}<h4>The whole book <span class="count">{filtered.length.toLocaleString()}</span></h4>{/if}
       {#each filtered.slice(0, shownCount) as row (row.id)}
         <ProofreadingFindingCard {row} current={onVerse.has(row.id)} onOpen={() => void open(row)}
-          state={states.get(row.id)} canAccept={canEdit && Boolean(row.suggested) && isVerseTextFinding(row)} {acceptBlocked}
+          state={states.get(row.id)} canAccept={canEdit && Boolean(row.suggested) && acceptKind(row) !== null} {acceptBlocked}
           onAccept={() => void accept(row)} note={acceptNote?.id === row.id ? acceptNote.text : ""}
           rejected={rejected.has(row.id)} canDecide={canEdit} {decideBlocked}
           onReject={() => void decide(row, "rejected")} onRestore={() => void decide(row, "restored")} />
