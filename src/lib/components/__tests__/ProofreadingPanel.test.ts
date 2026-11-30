@@ -68,6 +68,17 @@ const REPORT: ProofreadingReport = {
   note: "Every row is a proposal. No Scripture was changed.",
 };
 
+/** Each book's recorded run as the engine would give it beside this status:
+ *  the two are read together, so a test's status and record must agree. */
+function recordOf(status: ProofreadingSnapshot): ProofreadingReport {
+  const books = status.books.map((b) => b.state === "done" || b.state === "skipped"
+    ? { bookId: b.bookId, bookName: b.bookName, state: "done" as const, findings: b.findings, completedAt: b.completedAt }
+    : { bookId: b.bookId, bookName: b.bookName, state: "notRun" as const });
+  const read = books.filter((b) => b.state === "done");
+  return { ...REPORT, books, booksRead: read.length, totalBooks: books.length,
+    findings: read.reduce((sum, b) => sum + (b.findings ?? 0), 0) };
+}
+
 const proofreadButton = () => screen.getByRole("button", { name: "Proofread" });
 const startButton = () => screen.getByRole("button", { name: "Start" });
 
@@ -79,7 +90,7 @@ describe("ProofreadingPanel", () => {
     vi.clearAllMocks();
     api.proofreadingStatus.mockResolvedValue(snapshot());
     api.proofreadingPreflight.mockResolvedValue(preflight());
-    api.proofreadingReport.mockResolvedValue(REPORT);
+    api.proofreadingReport.mockResolvedValue(recordOf(snapshot()));
     api.proofreadingRows.mockResolvedValue({ bookId: "rut", files: { workbook: "C:/out/RUT/RUT_QA_Report.xlsx" }, rows: [
       finding("a", { severity: "High", issueType: "Source comparison", original: "ആദ്യം", suggested: "ആദിയിൽ" }),
       finding("b", { verse: "2" }),
@@ -100,8 +111,10 @@ describe("ProofreadingPanel", () => {
 
   // 2026-11-26: the bar is on a project of one book too.
   it("counts one book as one book, idle and while it is read", async () => {
-    api.proofreadingStatus.mockResolvedValue(snapshot({ totalBooks: 1,
-      books: [book("rut", { state: "done", findings: 2, completedAt: "2026-11-25T08:00:00Z" })] }));
+    const one = snapshot({ totalBooks: 1,
+      books: [book("rut", { state: "done", findings: 2, completedAt: "2026-11-25T08:00:00Z" })] });
+    api.proofreadingStatus.mockResolvedValue(one);
+    api.proofreadingReport.mockResolvedValue(recordOf(one));
     const idle = render(ProofreadingPanel, { props: { bookCount: 1, projectName: "Ruth" } });
     const bar = await screen.findByRole("region", { name: "Proofreading" });
     await waitFor(() => expect(bar).toHaveTextContent(/1 of 1 book proofread · 2 findings · last run/));
@@ -115,12 +128,38 @@ describe("ProofreadingPanel", () => {
   });
 
   it("summarises the books already read and offers their report", async () => {
-    api.proofreadingStatus.mockResolvedValue(snapshot({ books: [
+    const two = snapshot({ books: [
       book("rut", { state: "done", findings: 3, completedAt: "2026-11-25T08:00:00Z" }),
       book("mat", { state: "done", findings: 1200, completedAt: "2026-11-24T08:00:00Z" }), book("jhn"),
-    ] }));
+    ] });
+    api.proofreadingStatus.mockResolvedValue(two);
+    api.proofreadingReport.mockResolvedValue(recordOf(two));
     render(ProofreadingPanel, { props: { bookCount: 3 } });
     expect(await screen.findByText(/2 of 3 books proofread · 1,203 findings · last run /)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Proofreading report" })).toBeEnabled();
+  });
+
+  // #528: once a run has finished in a session the status lists only that
+  // run's books. One book read alone must not read as the only book read.
+  it("counts every book's recorded run, not only the books of the last run", async () => {
+    api.proofreadingStatus.mockResolvedValue(snapshot({ jobId: "prj-9", state: "succeeded", totalBooks: 1, completedBooks: 1,
+      books: [book("jhn", { state: "done", findings: 5, completedAt: "2026-11-30T08:00:00Z" })] }));
+    api.proofreadingReport.mockResolvedValue(recordOf(snapshot({ books: [
+      book("rut", { state: "done", findings: 3, completedAt: "2026-11-25T08:00:00Z" }),
+      book("mat", { state: "done", findings: 1200, completedAt: "2026-11-24T08:00:00Z" }),
+      book("jhn", { state: "done", findings: 5, completedAt: "2026-11-30T08:00:00Z" }),
+    ] })));
+    render(ProofreadingPanel, { props: { bookCount: 3 } });
+    expect(await screen.findByText(/3 of 3 books proofread · 1,208 findings · last run /)).toBeInTheDocument();
+    expect(screen.queryByText(/1 of 3 books proofread/)).toBeNull();
+  });
+
+  it("falls back to the status when the recorded runs cannot be read", async () => {
+    api.proofreadingStatus.mockResolvedValue(snapshot({ books: [
+      book("rut", { state: "done", findings: 3, completedAt: "2026-11-25T08:00:00Z" }), book("mat"), book("jhn")] }));
+    api.proofreadingReport.mockRejectedValue(new Error("The engine did not answer."));
+    render(ProofreadingPanel, { props: { bookCount: 3 } });
+    expect(await screen.findByText(/1 of 3 books proofread · 3 findings · last run /)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Proofreading report" })).toBeEnabled();
   });
 
@@ -249,6 +288,7 @@ describe("ProofreadingPanel", () => {
 
   it("opens the report: totals, the first book's findings, filters, export and the workbook", async () => {
     api.proofreadingStatus.mockResolvedValue(snapshot({ books: [book("rut", { state: "done", findings: 3 }), book("mat")] }));
+    api.proofreadingReport.mockResolvedValue(REPORT);
     api.pickSavePath.mockResolvedValue("C:/out/findings.csv");
     api.proofreadingExport.mockResolvedValue({ written: true, path: "C:/out/findings.csv", rows: 3, format: "csv" });
     render(ProofreadingPanel, { props: { bookCount: 2, projectName: "IRV Malayalam" } });

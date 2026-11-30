@@ -1096,6 +1096,18 @@
     await loadReport();
   }
 
+  /** The report card's close icon (#528): the card goes back to its first
+   *  state. Only what is shown is dropped: the copy kept for the session
+   *  stays, so the row's View QA report shows it again at once. A job that
+   *  ended badly leaves the card too; one still running is not touched. */
+  function closeDashboardReport(): void {
+    if (reportLoading) return;
+    report = null;
+    reportBuiltAt = "";
+    reportError = "";
+    if (!activeJobId) dashboardQaPath = "";
+  }
+
   /** The path of the book whose report the dashboard shows, which may not
    *  be the engine's open book. */
   function shownReportPath(): string {
@@ -1835,6 +1847,7 @@
       {reportBuiltAt}
       {reportEstimateSeconds}
       onLoadReport={() => void rebuildDashboardReport()}
+      onCloseReport={closeDashboardReport}
       onRunBookQa={(path) => void runBookQaFromDashboard(path)}
       qaBusy={Boolean(activeJobId) || $collectionQaRunning || $proofreadingRunning || Boolean(openingBook)}
       qaRunningPath={dashboardQaPath}

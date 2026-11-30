@@ -33,6 +33,15 @@
     && (!needle || [row.original, row.suggested, row.explanation, row.referenceNote, `${row.chapter}:${row.verse}`]
       .some((text) => text.toLowerCase().includes(needle))));
 
+  // Joined here, not in the markup: the space that opens an {#if} block is
+  // dropped, which printed "3 findings· read ..." (#528).
+  $: readLine = [
+    `${(book.findings ?? 0).toLocaleString()} ${book.findings === 1 ? "finding" : "findings"}`,
+    book.completedAt ? `read ${new Date(book.completedAt).toLocaleString()}` : "",
+    book.reference ? `against ${book.reference}` : "",
+    book.model ?? "",
+  ].filter(Boolean).join(" · ");
+
   function place(row: ProofreadingRow): string {
     return row.chapter.toLowerCase() === "intro" ? "Intro" : `${row.chapter}:${row.verse}`;
   }
@@ -46,9 +55,7 @@
   <div class="book-head">
     <div>
       {#if showName}<h3>{book.bookName || book.bookId.toUpperCase()}</h3>{/if}
-      <p class="muted">
-        {(book.findings ?? 0).toLocaleString()} findings{#if book.completedAt} · read {new Date(book.completedAt).toLocaleString()}{/if}{#if book.reference} · against {book.reference}{/if}{#if book.model} · {book.model}{/if}
-      </p>
+      <p class="muted">{readLine}</p>
       <p class="muted">
         The reader reported {book.reported ?? 0}; {book.unplaced ?? 0} could not be found in the text and {book.overlapping ?? 0} overlapped another, so they were not kept.
         {#if book.hasReference === false}No reference text was available for this book.{/if}

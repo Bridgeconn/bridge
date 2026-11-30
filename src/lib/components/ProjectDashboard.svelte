@@ -11,7 +11,7 @@
   import { tooltip } from "../tooltip";
   import { collectionQa } from "../collectionQa";
   import {
-    proofreading, proofreadingRecord, proofreadingRunning, refreshProofreadingRecord, startProofreading,
+    proofreading, proofreadingRecord, proofreadingRunning, startProofreading,
   } from "../proofreading";
   import { checkingProgress } from "../stores";
   import { onDestroy } from "svelte";
@@ -66,6 +66,9 @@
    *  the card shows elapsed time against it. An estimate, labelled as one. */
   export let reportEstimateSeconds = 0;
   export let onLoadReport: () => void = () => {};
+  /** The report card's close icon: the shown QA report is put away (the copy
+   *  kept for the session stays), so the card is back to its first state. */
+  export let onCloseReport: () => void = () => {};
   export let onNavigateToFinding: (chapter: string, verse: string) => void = () => {};
   /** The row's Run QA: the whole book as one check job, then its report.
    *  Disabled while any job (chapter, book or collection) runs or a book is
@@ -103,9 +106,9 @@
   export let onGenerateReport: () => void = () => {};
 
   // #528: one book's proofreading, from its row. Which books have a report
-  // comes from each book's recorded run (proofreadingRecord), read when the
-  // dashboard opens on a project and again whenever a run stops: a run's own
-  // snapshot lists only the books of that run.
+  // comes from each book's recorded run (proofreadingRecord), which the
+  // Proofreading bar's first read brings and every stopped run renews: a
+  // run's own snapshot lists only the books of that run.
   /** The book (id, lower case) whose proofreading report the card shows; "" for the QA report. */
   let proofViewId = "";
   /** The book this dashboard started a reading of, from the click until the run stops. */
@@ -113,13 +116,6 @@
   let proofStarting = false;
   let proofDialog: { bookId: string; bookName: string; again: boolean } | null = null;
   let proofError = "";
-  let recordFor: string | null = null;
-  $: if (hasBooks && projectName !== recordFor) {
-    recordFor = projectName;
-    // A convenience: without it every row offers Proofread, and the engine
-    // skips a book that is unchanged since its recorded run.
-    void refreshProofreadingRecord().catch(() => {});
-  }
   $: proofByBook = new Map(($proofreadingRecord?.books ?? []).map((book) => [book.bookId.toLowerCase(), book]));
   $: proofActive = $proofreadingRunning;
   /** Nothing new may start: a check, a book being opened, or a proofreading run. */
@@ -160,6 +156,13 @@
   function previewBook(path: string): void {
     closeProofreading();
     onPreviewBook(path);
+  }
+  /** The card's close icon, on either report: the card is as it was before
+   *  any book was picked. Both reports go, so closing one never uncovers the
+   *  other; each is one click on its row away. */
+  function closeReport(): void {
+    closeProofreading();
+    onCloseReport();
   }
 
   let bookSearch = "";
@@ -576,8 +579,8 @@
                 on:click={() => askProofread(proofBook, true)}><UiIcon name="proofread" /></button>
             {/if}
             <button type="button" class="ui-icon-btn" aria-label="Close the proofreading report"
-              use:tooltip={"Close this report and go back to the QA report"}
-              on:click={closeProofreading}><UiIcon name="close" /></button>
+              use:tooltip={"Close this report"}
+              on:click={closeReport}><UiIcon name="close" /></button>
           </div>
         {:else}
         <div class="report-title">
@@ -601,11 +604,14 @@
               <button type="button" class="ui-icon-btn rebuild" aria-label="Rebuild" disabled={reportLoading}
                 use:tooltip={"Rebuild this report from the findings on disk, without running checks"}
                 on:click={onLoadReport}><UiIcon name="rebuild" /></button>
+              <button type="button" class="ui-icon-btn" aria-label="Close the QA report" disabled={reportLoading}
+                use:tooltip={"Close this report"}
+                on:click={closeReport}><UiIcon name="close" /></button>
             </div>
         {/if}
         {/if}
       </div>
-      <div class="card-body" class:fill={proofShown}>
+      <div class="card-body" class:proofread={proofShown}>
       {#if openingPath}
         <div class="report-state job" aria-live="polite">
           <div class="job-head">
@@ -890,8 +896,9 @@
   h2 .ui-chip { font-size: var(--fs-2xs); }
   .card-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 12px 14px 16px; }
   /* #528: a proofreading report fills the card and scrolls its own table,
-     so the card body is a column that does not scroll. */
-  .card-body.fill { display: flex; flex-direction: column; overflow: hidden; }
+     so the card body is a column that does not scroll. (Not named "fill":
+     that is the progress meter's bar, and its colour came with the name.) */
+  .card-body.proofread { display: flex; flex-direction: column; overflow: hidden; }
   .empty { background: var(--surface-2); color: var(--text-2); border-radius: 8px; padding: 14px; font-size: var(--fs-xs); margin: 0; }
   .error-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--danger-bg); color: var(--danger); border-radius: 8px; padding: 12px 14px; font-size: var(--fs-xs); }
 
@@ -1067,7 +1074,7 @@
        report card and its content drew outside the card. */
     .panels { flex: none; grid-template-columns: minmax(0, 1fr); }
     .books-card, .report-card { overflow: visible; }
-    .card-body, .card-body.fill { overflow: visible; }
+    .card-body, .card-body.proofread { overflow: visible; }
     .books-card .card-body { max-height: 50vh; overflow-y: auto; }
     .queue-head { position: static; }
   }

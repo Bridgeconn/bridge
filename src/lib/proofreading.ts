@@ -29,8 +29,9 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let sequence = 0;
 let recordSequence = 0;
 
-/** Read every book's recorded run. Asked for by the dashboard when it opens on
- *  a project, and here whenever a run stops, which is when a record changes. */
+/** Read every book's recorded run. Done with the first read of the status
+ *  (refreshProofreading) and whenever a run stops, which is when a record
+ *  changes. */
 export async function refreshProofreadingRecord(): Promise<void> {
   const ticket = ++recordSequence;
   const report = await bridge.proofreadingReport();
@@ -63,6 +64,10 @@ async function poll(jobId: string, ticket: number): Promise<void> {
 export async function refreshProofreading(): Promise<void> {
   const ticket = ++sequence;
   if (timer) clearTimeout(timer);
+  // Beside the status, not after it: what has been read in all is not in the
+  // status once a run has finished in this session. A read that fails leaves
+  // the bar and the rows on what the status says.
+  void refreshProofreadingRecord().catch(() => {});
   const snapshot = await bridge.proofreadingStatus("");
   if (ticket !== sequence) return;
   if (publish(snapshot) && snapshot.jobId) timer = setTimeout(() => void poll(snapshot.jobId, ticket), POLL_MS);

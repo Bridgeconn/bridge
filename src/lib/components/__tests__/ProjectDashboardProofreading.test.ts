@@ -85,11 +85,13 @@ function finding(id: string, overrides: Partial<ProofreadingRow> = {}): Proofrea
 
 function mount(props: Record<string, unknown> = {}) {
   const onPreviewBook = vi.fn();
+  // As App does: closing puts the shown QA report away.
+  const onCloseReport = vi.fn(() => { void utils.component.$set({ report: null }); });
   const utils = render(ProjectDashboard, { props: {
     projectName: "IRV Malayalam", books, loading: false, error: "", onSelectBook: () => {}, onPreviewBook,
-    onRetry: () => {}, report: qaReport, reportLoading: false, reportError: "", ...props,
+    onRetry: () => {}, report: qaReport, reportLoading: false, reportError: "", onCloseReport, ...props,
   } });
-  return { ...utils, onPreviewBook };
+  return { ...utils, onPreviewBook, onCloseReport };
 }
 
 /** A dialog's Start waits for the preflight: click it once it is live. */
@@ -211,7 +213,9 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     await waitFor(() => expect(api.proofreadingRows).toHaveBeenCalledWith("rut"));
     expect(await within(card).findByText("ആദ്യം")).toBeInTheDocument();
     expect(within(card).getByText("ആദിയിൽ")).toBeInTheDocument();
-    expect(within(card).getByText(/3 findings\s*· read .*· against esv\s*· gpt-test/)).toBeInTheDocument();
+    expect(within(card).getByText(/^3 findings · read .* · against esv · gpt-test$/)).toBeInTheDocument();
+    // The card body is not the progress meter's ".fill" bar: that name gave it the bar's colour.
+    expect(card.querySelector(".card-body")?.classList.contains("fill")).toBe(false);
     expect(within(card).getByText(/The reader reported 4; 1 could not be found in the text/)).toBeInTheDocument();
     expect(within(card).getByText("3 of 3")).toBeInTheDocument();
     expect(within(card).getByText("Every row is a proposal. No Scripture was changed.")).toBeInTheDocument();
@@ -233,19 +237,47 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     expect(onPreviewBook).not.toHaveBeenCalled();
   });
 
-  it("goes back to the QA report from the close icon and from the row's View QA report", async () => {
+  it("goes back to the QA report from the row's View QA report", async () => {
     api.proofreadingReport.mockResolvedValue(record(READ));
-    const { onPreviewBook } = mount();
+    const { onPreviewBook, onCloseReport } = mount();
     await fireEvent.click(await within(row("RUT")).findByRole("button", { name: "View proofreading report" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Close the proofreading report" }));
-    expect(screen.getByRole("main", { name: "QA report" })).toBeInTheDocument();
-    expect(screen.getByText("Verses needing attention")).toBeInTheDocument();
-
-    await fireEvent.click(within(row("RUT")).getByRole("button", { name: "View proofreading report" }));
     expect(screen.queryByText("Verses needing attention")).toBeNull();
     await fireEvent.click(within(row("RUT")).getByRole("button", { name: "View QA report" }));
     expect(onPreviewBook).toHaveBeenCalledWith("/p/rut");
+    expect(onCloseReport).not.toHaveBeenCalled();
+    expect(screen.getByRole("main", { name: "QA report" })).toBeInTheDocument();
     expect(screen.getByText("Verses needing attention")).toBeInTheDocument();
+  });
+
+  // Joel, 2026-11-30: each report has a close icon, and closing either one
+  // leaves the card as it was before any book was picked, not on the other.
+  it("closes either report to the card's first state", async () => {
+    api.proofreadingReport.mockResolvedValue(record(READ));
+    const { onCloseReport, component } = mount();
+    const first = "Pick a book on the left to see its QA report.";
+    expect(screen.queryByText(first)).toBeNull();
+
+    // The QA report's own close icon.
+    await fireEvent.click(screen.getByRole("button", { name: "Close the QA report" }));
+    expect(onCloseReport).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(first)).toBeInTheDocument();
+    expect(screen.queryByText("Verses needing attention")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close the QA report" })).toBeNull();
+    expect(row("RUT").getAttribute("aria-current")).toBeNull();
+
+    // The proofreading report's, with a QA report shown before it: neither is left.
+    await component.$set({ report: qaReport });
+    await fireEvent.click(await within(row("RUT")).findByRole("button", { name: "View proofreading report" }));
+    expect(screen.getByRole("main", { name: "Proofreading report" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "Close the proofreading report" }));
+    expect(onCloseReport).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText(first)).toBeInTheDocument();
+    expect(screen.getByRole("main", { name: "QA report" })).toBeInTheDocument();
+    expect(screen.queryByText("Verses needing attention")).toBeNull();
+    expect(row("RUT").getAttribute("aria-current")).toBeNull();
+    // Both are one click away again.
+    expect(within(row("RUT")).getByRole("button", { name: "View QA report" })).toBeEnabled();
+    expect(within(row("RUT")).getByRole("button", { name: "View proofreading report" })).toBeEnabled();
   });
 
   it("asks before reading a book again, says what it costs, and reads it though unchanged", async () => {

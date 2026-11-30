@@ -28755,3 +28755,52 @@ when the card is narrow); the four severity tiles; the one-book dialog and its
 - The report's line "3 findings· read ... · against esv" has no space before
   its first and third dot: the space that opens an `{#if}` block is dropped.
   The line was moved as it was.
+
+## 2026-11-30 — #528 after Joel's first look in the desktop app
+
+Joel ran the branch and sent four screenshots. Three things from him, and the
+two things the entry above lists as "seen on the way", which he asked to have
+fixed on this branch.
+
+**The report card was blue.** With a proofreading report or a reading in
+progress in it, the whole card body had the accent colour behind it and the
+grey text could hardly be read. Cause: the new class on the card body was named
+`fill`, and `ProjectDashboard.svelte` already has `.fill { background:
+var(--accent) }`, the bar of a book's progress meter. The name brought the
+colour. It is now `.card-body.proofread`, with a comment saying why not `fill`.
+jsdom does not paint, so no test saw it; one now asserts the card body does not
+carry `fill`, which pins this cause and nothing more.
+
+**A close icon on both reports, and both close to the first state.** The QA
+report had no close icon, and the proofreading report's went back to the QA
+report under it. Now each has one, and closing either leaves the card as it is
+before any book is picked ("Pick a book on the left..."). For that the
+dashboard has `onCloseReport`, and `App.svelte` `closeDashboardReport()`: what
+is shown is dropped, and the copy kept for the session stays, so the row's View
+QA report shows it again without a rebuild. A check job that ended badly leaves
+the card too; a running one is not touched. The row's View QA report still
+goes from a proofreading report straight to the QA report.
+
+**The header bar's count.** "1 of N books proofread" after one book was read
+alone, though more were read before. The bar's idle line and its report button
+now read each book's recorded run (`proofreadingRecord`) and fall back to the
+status only when the record could not be read. The record is read with the
+first status read (`refreshProofreading`), so the dashboard no longer asks for
+it itself. "N not read" still comes from the last run, which is what it means.
+
+**The line with no spaces.** "52 findings· read ...· against esv· gpt-6.2-sol"
+is now joined in the script with " · ", and says "1 finding" for one.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 149
+files, 1538 tests passed. New or changed: closing either report to the first
+state; the bar counting every recorded run and not the last run's books; the
+bar falling back to the status; the line with its spaces. The bar's older tests
+now give a record that agrees with their status, since the two are read
+together. `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me.
+
+**Not verified, for Joel in the desktop app.** That the card is white again in
+both states he photographed; the two close icons and the state they leave; the
+bar's line after reading one book of a project that has others read.
