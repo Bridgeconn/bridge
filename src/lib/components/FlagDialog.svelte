@@ -86,8 +86,8 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
       <span class="who">{type ? "" : "Choose a type to save."}</span>
-      <button type="button" on:click={onCancel} disabled={saving}>Cancel</button>
-      <button type="button" class="primary" on:click={save} disabled={!type || saving}>{saving ? "Saving…" : "Save flag"}</button>
+      <button type="button" class="ui-btn" on:click={onCancel} disabled={saving}>Cancel</button>
+      <button type="button" class="ui-btn primary" on:click={save} disabled={!type || saving}>{saving ? "Saving…" : "Save flag"}</button>
     </div>
   </div>
 </div>
@@ -95,7 +95,7 @@
 <style>
   .overlay { position: fixed; inset: 0; z-index: var(--z-dialog-over-dialog); display: grid; place-items: center; background: rgba(15, 20, 26, 0.45); }
   .dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box;
-    background: var(--surface); color: var(--text); border-radius: 14px; padding: 20px 24px; }
+    background: var(--surface); color: var(--text); border-radius: 14px; padding: 20px 24px; box-shadow: 0 16px 40px rgba(25, 35, 55, .25); }
   h2 { font-size: var(--fs-lg); margin: 0 0 4px; }
   .desc, .hint { font-size: var(--fs-xs); color: var(--text-2); margin: 0 0 14px; }
   .hint { color: var(--text-3); margin-top: 4px; }
@@ -105,17 +105,19 @@
     font-family: var(--font-target); font-size: var(--fs-lg); line-height: 1.7; margin-bottom: 8px; }
   .inline { display: flex; gap: 8px; align-items: center; font-size: var(--fs-xs); color: var(--text-2); margin-bottom: 14px; }
   .types { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-  .types button { font: inherit; font-size: var(--fs-xs); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--surface-2); color: var(--text); cursor: pointer; }
-  .types button.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 600; }
-  textarea, input[type="text"], select { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px;
-    padding: 6px 10px; font: inherit; font-size: var(--fs-sm); background: var(--surface-2); color: var(--text); margin-bottom: 4px; }
+  /* #529: the type is a row of chips, and the fields and buttons are the
+     app's own shapes. */
+  .types button { font: inherit; font-size: var(--fs-2xs); font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text-2); cursor: pointer; transition: border-color .12s, background .12s, color .12s; }
+  .types button:hover { border-color: var(--accent); color: var(--accent); }
+  .types button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .types button.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+  textarea, input[type="text"], select { width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px;
+    padding: 7px 10px; font: inherit; font-size: var(--fs-xs); background: var(--surface); color: var(--text); margin-bottom: 4px; }
+  textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
   select { width: auto; }
   .error { color: var(--danger); font-size: var(--fs-xs); }
-  .actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
   .who { flex: 1; font-size: var(--fs-2xs); color: var(--text-3); }
-  .actions button { font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 8px 14px; border-radius: 6px;
-    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; }
-  .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .actions button:disabled { opacity: .6; cursor: not-allowed; }
+  @media (prefers-reduced-motion: reduce) { .types button { transition: none; } }
 </style>

@@ -309,6 +309,17 @@ mark.reveal-flash { animation: reveal-flash 1.2s ease-out; }
 .ui-icon-btn.success:hover:not(:disabled), .ui-icon-btn.success:focus-visible { background: var(--success-bg); color: var(--success); }
 .ui-icon-btn.assign:hover:not(:disabled), .ui-icon-btn.assign:focus-visible { background: var(--term-bg); color: var(--term); }
 .ui-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
+/* A 28px icon action, for the foot of a finding's card (#529): the things done
+   now and then (copy, search, history) beside the two or three that are words. */
+.ui-icon-btn.small { width: 28px; height: 28px; min-height: 28px; border-radius: 7px; }
+.ui-icon-btn.small svg { width: 16px; height: 16px; }
+/* A finding as a card (#529): the Review panel's Greek Room, Core check and
+   Language QA tabs draw their findings the way the Proofreading tab does. The
+   left edge is the card's own colour (a tab sets it by the finding's source);
+   the hover takes the other three sides, so that colour stays. */
+.ui-finding { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: 10px; background: var(--surface); transition: border-color .12s, box-shadow .12s; }
+.ui-finding:hover { border-top-color: var(--accent); border-right-color: var(--accent); border-bottom-color: var(--accent); box-shadow: 0 3px 10px rgba(37, 99, 235, .14); }
+@media (prefers-reduced-motion: reduce) { .ui-finding { transition: none; } }
 .ui-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A small labelled status: neutral by default, or one of the meaning colours. */
 .ui-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-3xs); font-weight: 600; line-height: 1.3; white-space: nowrap; }

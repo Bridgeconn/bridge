@@ -76,13 +76,14 @@
     {#if !result.equivalents.length && !result.family.length}<p class="none">Nothing related found.</p>{/if}
   {/if}
   <div class="links">
-    <button type="button" on:click={() => onShowOccurrences(word, "irv")}>Show IRV occurrences</button>
-    <button type="button" on:click={() => onShowOccurrences(word, "ov")}>Show OV occurrences</button>
+    <button type="button" class="ui-btn small" on:click={() => onShowOccurrences(word, "irv")}>Show IRV occurrences</button>
+    <button type="button" class="ui-btn small" on:click={() => onShowOccurrences(word, "ov")}>Show OV occurrences</button>
   </div>
 </div>
 
 <style>
-  .section { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  /* #529: the same frame as a finding's card, and the app's own buttons. */
+  .section { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 10px 0 12px; }
   .section-title { font-size: var(--fs-xs); font-weight: 700; color: var(--text); margin-bottom: 6px; }
   .for { font-weight: 400; color: var(--text-3); }
   .target { font-family: var(--font-target); font-size: var(--fs-md); }
@@ -92,7 +93,5 @@
   ul { list-style: none; margin: 0; padding: 0; font-size: var(--fs-xs); }
   ul.inline { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .meta { color: var(--text-3); font-size: var(--fs-2xs); }
-  .links { display: flex; gap: 14px; margin-top: 8px; }
-  .links button { font: inherit; font-size: var(--fs-2xs); font-weight: 600; color: var(--accent); background: none;
-    border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 </style>

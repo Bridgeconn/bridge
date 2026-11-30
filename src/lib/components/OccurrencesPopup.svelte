@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UiIcon from "./UiIcon.svelte";
   import { onMount } from "svelte";
   import { bridge } from "../api/bridgeClient";
   import type { OccurrencesResult } from "../types/languageQa";
@@ -33,7 +34,7 @@
   <div class="popup" role="dialog" aria-modal="true" aria-labelledby="occ-title">
     <div class="head">
       <h2 id="occ-title"><span class="target">{word}</span>{match === "text" ? " anywhere" : ""} in {source === "irv" ? "this book" : "the reference text"}</h2>
-      <button class="close" aria-label="Close" on:click={onClose}>✕</button>
+      <button class="ui-icon-btn" aria-label="Close" on:click={onClose}><UiIcon name="close" /></button>
     </div>
     {#if error}
       <p class="error" role="alert">{error}</p>
@@ -64,17 +65,21 @@
 <style>
   .overlay { position: fixed; inset: 0; z-index: var(--z-dialog-over-dialog); display: grid; place-items: center; background: rgba(15, 20, 26, 0.35); }
   .popup { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box;
-    background: var(--surface); color: var(--text); border-radius: 12px; padding: 16px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+    background: var(--surface); color: var(--text); border-radius: 14px; padding: 16px 20px; box-shadow: 0 16px 40px rgba(25, 35, 55, .25); }
   .head { display: flex; align-items: center; gap: 8px; }
   h2 { flex: 1; font-size: var(--fs-md); margin: 0; }
   .target { font-family: var(--font-target); }
-  .close { border: 0; background: transparent; font-size: var(--fs-lg); color: var(--text-2); cursor: pointer; }
   .muted { color: var(--text-3); font-size: var(--fs-xs); }
   .error { color: var(--danger); font-size: var(--fs-xs); }
   ol { list-style: none; margin: 8px 0 0; padding: 0; }
+  /* #529: rows with a light hover, and the reference as on a finding's card. */
   li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline;
-    padding: 5px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); }
-  .ref { font: inherit; font-weight: 700; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+    padding: 6px 8px; border-bottom: 1px solid var(--border); border-radius: 6px; font-size: var(--fs-xs); }
+  li:hover { background: var(--accent-bg); }
+  li:last-child { border-bottom: 0; }
+  .ref { font: inherit; font-size: var(--fs-2xs); font-weight: 700; color: var(--accent); background: none; border: 0; border-radius: 6px; padding: 1px 6px; margin-left: -6px; cursor: pointer; text-align: left; white-space: nowrap; }
+  button.ref:hover { background: var(--surface); }
+  button.ref:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   span.ref { color: var(--text-2); cursor: default; }
   .snippet { font-family: var(--font-target); font-size: var(--fs-md); }
   .snippet b { background: var(--accent-bg); }

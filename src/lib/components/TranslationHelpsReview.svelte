@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UiIcon from "./UiIcon.svelte";
   import { onDestroy } from "svelte";
   import { bridge } from "../api/bridgeClient";
   import { recheckVerse } from "../verseChecks";
@@ -585,7 +586,7 @@
         <b>Verse changed — the previous AI review is stale.</b>
         <span>Run AI review again before treating this verse as reviewed.</span>
       </div>
-      <button class="small-btn" on:click={onRerunAIReview} disabled={aiReviewBusy}>Run AI review again</button>
+      <button class="ui-btn small" on:click={onRerunAIReview} disabled={aiReviewBusy}>Run AI review again</button>
     </div>
   {/if}
   {#if automationRan}
@@ -611,7 +612,7 @@
       {#if !preparationNeedsRun}<span class="spin" />{/if}
       <span>{preparationMessage}</span>
       {#if preparationNeedsRun}
-        <button type="button" class="prepare-btn" on:click={requestPreparation}
+        <button type="button" class="ui-btn small" on:click={requestPreparation}
           title="Tick Translation Notes and Translation Words and run this chapter">Prepare now</button>
       {/if}
     </div>
@@ -623,7 +624,7 @@
   {/if}
   {#if loadError}
     <div class="load-error">Could not load translation helps: {loadError}</div>
-    <button class="small-btn" on:click={refresh}>Retry</button>
+    <button class="ui-btn small" on:click={refresh}>Retry</button>
   {:else if !loading && !preparationMessage && checks.length === 0}
     <p class="none">No translationNotes or translationWords checks are available for this verse.</p>
   {/if}
@@ -631,7 +632,7 @@
   {#each checks as check (identity(check))}
     {@const aiReview = aiReviewFor(check)}
     {@const resolution = resolutionFor(check, resolutions)}
-    <article class="native-check" class:tn={check.tool === "translationNotes"} class:tw={check.tool === "translationWords"} class:invalid={check.invalidated}>
+    <article class="native-check ui-finding" class:tn={check.tool === "translationNotes"} class:tw={check.tool === "translationWords"} class:invalid={check.invalidated}>
       <div class="check-heading">
         <span class="tool-dot" />
         <strong>{toolLabel(check)}</strong>
@@ -727,24 +728,24 @@
                   {:else}
                     <span class:missing={row.text.trim() && row.occurrences === 0} class="match-count">{row.text.trim() ? (row.occurrences === 1 ? "1 match" : "Not found") : "Enter text"}</span>
                   {/if}
-                  <button class="icon-btn" on:click={() => removeSelection(index)} aria-label="Remove selection">×</button>
+                  <button class="ui-icon-btn small" on:click={() => removeSelection(index)} aria-label="Remove selection"><UiIcon name="close" /></button>
                 </div>
               {/each}
-              <button class="small-btn" on:click={() => (rows = [...rows, { text: "", occurrence: 1, occurrences: 0 }])}>+ Add another selection</button>
+              <button class="ui-btn small" on:click={() => (rows = [...rows, { text: "", occurrence: 1, occurrences: 0 }])}>+ Add another selection</button>
             {/if}
             <div class="editor-actions">
-              <button class="save-btn" on:click={() => saveSelection(check)} disabled={mutationBusy}>{mutationBusy ? "Saving…" : "Validate & save"}</button>
-              <button class="small-btn" on:click={cancelEditing} disabled={mutationBusy}>Cancel</button>
+              <button class="ui-btn small primary" on:click={() => saveSelection(check)} disabled={mutationBusy}>{mutationBusy ? "Saving…" : "Validate & save"}</button>
+              <button class="ui-btn small" on:click={cancelEditing} disabled={mutationBusy}>Cancel</button>
             </div>
           </div>
         {:else}
           <div class="advanced-actions">
             {#if aiReview && canApplyAiProposal(aiReview)}
-              <button class="small-btn ai-apply" on:click={() => applyAiProposal(check, aiReview)} disabled={mutationBusy}>Apply AI proposal</button>
+              <button class="ui-btn small success" on:click={() => applyAiProposal(check, aiReview)} disabled={mutationBusy}>Apply AI proposal</button>
             {/if}
-            <button class="small-btn" on:click={() => startEditing(check)}>Edit selection</button>
+            <button class="ui-btn small" on:click={() => startEditing(check)}>Edit selection</button>
             {#if check.selectionStatus !== "pending"}
-              <button class="small-btn danger" on:click={() => clearSelection(check)} disabled={mutationBusy}>Clear</button>
+              <button class="ui-btn small danger" on:click={() => clearSelection(check)} disabled={mutationBusy}>Clear</button>
             {/if}
           </div>
         {/if}
@@ -778,16 +779,16 @@
           {#if resolutionError}<p class="mutation-error">{resolutionError}</p>{/if}
           <div class="editor-actions">
             <button
-              class="save-btn"
+              class="ui-btn small primary"
               on:click={() => saveAndQueueResolution(check, aiReview)}
               disabled={resolutionBusy || !resolutionIssueSummary.trim() || !resolutionReviewerNote.trim()}
             >{resolutionBusy ? "Saving…" : "Save & hand off"}</button>
-            <button class="small-btn" on:click={cancelResolution} disabled={resolutionBusy}>Cancel</button>
+            <button class="ui-btn small" on:click={cancelResolution} disabled={resolutionBusy}>Cancel</button>
           </div>
         </div>
       {:else}
         <div class="resolution-actions">
-          <button class="small-btn resolution-btn" on:click={() => startResolution(check, aiReview)}>
+          <button class="ui-btn small" on:click={() => startResolution(check, aiReview)}>
             {resolution ? "Update resolution" : "Resolve / Paratext"}
           </button>
           {#if resolution}
@@ -798,10 +799,10 @@
               {resolution.paratext.status === "sent" ? "Sent to Paratext" : resolution.paratext.status === "queued" ? "Paratext queued" : resolution.paratext.status === "refused" ? "Paratext refused" : "Resolution saved"}
             </span>
             {#if resolution.paratext.status === "queued" || resolution.paratext.status === "refused"}
-              <button class="small-btn" on:click={() => retryResolution(resolution)} disabled={resolutionBusy}>Retry handoff</button>
+              <button class="ui-btn small" on:click={() => retryResolution(resolution)} disabled={resolutionBusy}>Retry handoff</button>
             {/if}
             {#if ["stale", "failed", "cancelled", "reflagged", "needs_review"].includes(resolution.recheck.status)}
-              <button class="small-btn" on:click={onRerunAIReview} disabled={aiReviewBusy}>Run AI recheck</button>
+              <button class="ui-btn small" on:click={onRerunAIReview} disabled={aiReviewBusy}>Run AI recheck</button>
             {/if}
           {/if}
         </div>
@@ -835,7 +836,9 @@
 </div>
 
 <style>
-  .section { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  /* #529: each check is a card (.ui-finding, index.css), so the list has no
+     box of its own, and the buttons are the app's own small ones. */
+  .section { margin-bottom: 12px; }
   .translation-helps { min-height: 126px; }
   .section-title { font-size: var(--fs-xs); font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .mode-badge { margin-left: auto; text-transform: capitalize; font-size: var(--fs-3xs); padding: 2px 6px; border-radius: 999px; color: var(--accent); background: var(--accent-bg); }
@@ -847,7 +850,6 @@
   .mutation-notice { color: var(--success); background: var(--success-bg); overflow-wrap: anywhere; }
   .preparing-notice { display: flex; align-items: center; gap: 6px; color: var(--accent); background: var(--accent-bg); }
   .preparing-notice.needs-run { flex-wrap: wrap; }
-  .prepare-btn { font-size: var(--fs-2xs); font-weight: 600; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); cursor: pointer; }
   .loading-placeholder { min-height: 66px; display: grid; align-content: center; gap: 7px; }
   .loading-placeholder span { display: block; height: 8px; border-radius: 999px; background: var(--surface-2); animation: loading-pulse 1.2s ease-in-out infinite; }
   .loading-placeholder span:nth-child(1) { width: 72%; }
@@ -858,7 +860,8 @@
   .stale-review-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--warning); background: var(--warning-bg); border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent); }
   .stale-review-notice div { display: grid; gap: 2px; min-width: 0; }
   .stale-review-notice button { flex-shrink: 0; background: var(--surface); }
-  .native-check { border: 1px solid var(--border); border-left-width: 3px; border-radius: 8px; padding: 9px 10px; margin-top: 8px; }
+  /* The card's parts keep the spacing they set themselves. */
+  .native-check { gap: 0; margin-top: 8px; }
   .native-check.tn { border-left-color: var(--tn); }
   .native-check.tw { border-left-color: var(--tw); }
   .native-check.invalid { background: var(--warning-bg); }
@@ -891,38 +894,32 @@
   .ai-evidence { margin-top: 6px; padding: 7px; background: var(--accent-bg); border-radius: 6px; }
   .semantic-map-card { margin-bottom: 6px; padding: 6px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface); }
   .semantic-map-card strong { display: block; font-size: var(--fs-2xs); color: var(--text); margin-bottom: 4px; }
-  .semantic-span { display: block; width: 100%; text-align: left; margin-top: 3px; padding: 3px 5px; font-size: var(--fs-2xs); color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+  .semantic-span { display: block; width: 100%; text-align: left; margin-top: 3px; padding: 4px 8px; font: inherit; font-size: var(--fs-2xs); color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+  .semantic-span:hover, .semantic-span:focus-visible { border-color: var(--accent); background: var(--accent-bg); outline: none; }
   .semantic-relations { margin-top: 4px; font-size: var(--fs-3xs); color: var(--text-3); }
   .muted-evidence, .provenance { color: var(--text-3); }
   .provenance { margin-top: 5px; text-transform: capitalize; }
   .proposal-conflict { color: var(--danger); background: var(--danger-bg); border-radius: 5px; padding: 6px 7px; }
-  .advanced-actions, .editor-actions { display: flex; gap: 6px; margin-top: 8px; }
-  .small-btn, .save-btn, .icon-btn { border-radius: 5px; cursor: pointer; font-size: var(--fs-2xs); }
-  .small-btn { padding: 5px 8px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border-strong); }
-  .small-btn.danger { color: var(--danger); }
-  .small-btn.ai-apply { color: var(--accent); border-color: var(--accent); }
-  .save-btn { padding: 6px 9px; border: 0; color: white; background: var(--accent); font-weight: 700; }
-  .small-btn:disabled, .save-btn:disabled { opacity: .55; cursor: not-allowed; }
+  .advanced-actions, .editor-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .selection-editor { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 8px; }
   .nothing-row { display: flex; align-items: center; gap: 6px; font-size: var(--fs-2xs); color: var(--text-2); margin-bottom: 7px; }
-  .selection-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 24px; gap: 5px; margin-bottom: 5px; }
-  .selection-row input, .selection-row select { min-width: 0; height: 27px; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; font: inherit; font-size: var(--fs-2xs); background: var(--surface); color: var(--text); }
+  .selection-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 28px; gap: 5px; align-items: center; margin-bottom: 5px; }
+  .selection-row input, .selection-row select { min-width: 0; height: 28px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; padding: 0 8px; font: inherit; font-size: var(--fs-2xs); background: var(--surface); color: var(--text); }
+  .selection-row input:focus, .selection-row select:focus, .resolution-editor input:focus, .resolution-editor textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
   .match-count { align-self: center; color: var(--success); font-size: var(--fs-3xs); }
   .match-count.missing { color: var(--danger); }
-  .icon-btn { height: 27px; border: 1px solid var(--border); color: var(--text-3); background: var(--surface-2); }
   .mutation-error { color: var(--danger); font-size: var(--fs-2xs); line-height: 1.4; margin: 7px 0 0; }
   .resolution-editor { margin-top: 9px; border-top: 1px dashed var(--border); padding-top: 9px; display: grid; gap: 7px; }
   .resolution-title { font-size: var(--fs-2xs); font-weight: 750; color: var(--text); }
   .resolution-editor label { display: grid; gap: 4px; font-size: var(--fs-2xs); font-weight: 650; color: var(--text-2); }
   .resolution-editor label small { color: var(--text-3); font-weight: 400; }
-  .resolution-editor input, .resolution-editor textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 5px; padding: 6px 7px; font: inherit; font-size: var(--fs-2xs); color: var(--text); background: var(--surface); resize: vertical; }
+  .resolution-editor input, .resolution-editor textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: var(--fs-2xs); color: var(--text); background: var(--surface); resize: vertical; }
   .connector-state { font-size: var(--fs-3xs); line-height: 1.4; padding: 6px 7px; border-radius: 5px; color: var(--warning); background: var(--warning-bg); overflow-wrap: anywhere; }
   .connector-state.connected { color: var(--success); background: var(--success-bg); }
   .resolution-safety { margin: 0; font-size: var(--fs-3xs); line-height: 1.4; color: var(--text-3); }
   .resolution-editor .include-proposal { display: flex; align-items: center; gap: 6px; font-weight: 400; }
   .resolution-editor .include-proposal input { width: auto; }
   .resolution-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
-  .small-btn.resolution-btn { color: var(--accent); border-color: var(--accent); }
   .handoff-status { font-size: var(--fs-3xs); padding: 3px 6px; border-radius: 999px; color: var(--text-2); background: var(--surface-2); }
   .handoff-status.queued { color: var(--warning); background: var(--warning-bg); }
   .handoff-status.sent { color: var(--success); background: var(--success-bg); }

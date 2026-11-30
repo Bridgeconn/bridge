@@ -82,7 +82,7 @@ describe("ReviewPanel Language QA tab", () => {
     expect(screen.getByRole("tablist", { name: "Language QA panel" })).toBeInTheDocument();
     let release: (value: unknown) => void = () => {};
     decideVerse.mockReturnValue(new Promise((resolve) => { release = resolve; }));
-    await fireEvent.click(screen.getByRole("button", { name: "⊘ Ignore" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Ignore" }));
     // Gone from the list at once; the decision is sent with the Language QA issue.
     expect(document.querySelector('[data-lqa-id="lqa-p"]')).toBeNull();
     expect(decideVerse).toHaveBeenCalledWith("1", "6", "lqa-p", "ignored", undefined,

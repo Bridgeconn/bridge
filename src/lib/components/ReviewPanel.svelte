@@ -1,5 +1,6 @@
 <script lang="ts">
   import { AI_WAITS, waitWords } from "../holdWords";
+  import UiIcon from "./UiIcon.svelte";
   import { proofreadingRunning } from "../proofreading";
   import { getContext as getSvelteContext } from "svelte";
   const bridge = getSvelteContext("panel-window") ? bindReviewProject(bridgeApi, getStore(project)?.path || "__no_project__") : bridgeApi;
@@ -738,10 +739,10 @@
           aiReviewBusy={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
         />
 
-        <div class="section">
+        <div class="section plain">
           <div class="section-title">Already computed in background pass</div>
           {#each $selectedFindings.filter((f) => !isGreekRoom(f.engine)) as f}
-            <div class="finding source-{categoryClass(f.category)}" role="presentation"
+            <div class="finding ui-finding source-{categoryClass(f.category)}" role="presentation"
               on:click={(event) => cardClick(event, f.id)} on:keydown={(event) => cardKeydown(event, f.id)}>
               <div class="verdict">
                 {#if findingNumberMap.has(f.id)}<button type="button" class="finding-num-badge" title="Show in the verse text"
@@ -773,14 +774,14 @@
         {@const grIgnoredFindings = grFindings.filter((f) => f.status === "ignored")}
         {@const grAcceptedFindings = grFindings.filter((f) => f.status === "accepted")}
         <div class="tab-panel" role="tabpanel">
-          <div class="section">
+          <div class="section plain">
             <!-- #486: no title inside the tab (the tab label is the title); the
                  run button, its live state and the chapter line stay. -->
             <div class="greek-room-run">
-              <button type="button" class="run-greek-room"
+              <button type="button" class="ui-btn small"
                 disabled={!$selectedVerse || greekRoomChecking || $checkingProgress.running || Boolean($editingChapter) || $editSaving}
                 title={$checkingProgress.running ? $waitWords : "Run Greek Room's checks on this verse"}
-                on:click={runGreekRoomHere}>{greekRoomRan ? "Run Greek Room again" : "Run Greek Room on this verse"}</button>
+                on:click={runGreekRoomHere}><UiIcon name="runQa" />{greekRoomRan ? "Run Greek Room again" : "Run Greek Room on this verse"}</button>
               {#if greekRoomChecking}
                 <span class="live"><span class="spin" /> running</span>
               {/if}
@@ -799,7 +800,7 @@
             </p>
             {#if greekRoomError}<p class="none failed">Greek Room could not run: {greekRoomError}</p>{/if}
             {#each grOpenFindings as f}
-              <div class="finding source-{categoryClass(f.category)}" role="presentation"
+              <div class="finding ui-finding source-{categoryClass(f.category)}" role="presentation"
                 on:click={(event) => cardClick(event, f.id)} on:keydown={(event) => cardKeydown(event, f.id)}>
                 <div class="verdict">
                   {#if findingNumberMap.has(f.id)}<button type="button" class="finding-num-badge" title="Show in the verse text"
@@ -824,14 +825,18 @@
                     {#each f.evidence as e}<li>{e.label}: {e.value}</li>{/each}
                   </ul>
                 {/if}
-                <div class="decision-row two-up">
+                <!-- #529: the app's standard small buttons, green and red, as on
+                     the Proofreading tab's cards. -->
+                <div class="actions">
                   <button
-                    class="edit-inline"
+                    class="ui-btn small success"
                     on:click={() => acceptAndEdit(f)}
                     disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey)}
                     title={$checkingProgress.running ? `${$waitWords} before editing` : "Edit this verse and mark this finding accepted"}
-                  >✎ Accept and edit</button>
-                  <button class="ignore" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "ignored")}>⊘ Ignore</button>
+                  ><UiIcon name="rename" />Accept and edit</button>
+                  <button class="ui-btn small danger" disabled={decisionSaveState[f.id] === "saving"}
+                    title="Set this finding aside; it can be brought back from Ignored"
+                    on:click={() => decide(f.id, "ignored")}><UiIcon name="close" />Ignore</button>
                 </div>
               </div>
             {/each}
@@ -839,10 +844,10 @@
           </div>
 
           {#if grAcceptedFindings.length > 0}
-            <details class="section accepted-section">
+            <details class="section plain accepted-section">
               <summary class="section-title ignored-summary">Accepted ({grAcceptedFindings.length})</summary>
               {#each grAcceptedFindings as f}
-                <div class="finding source-{categoryClass(f.category)}">
+                <div class="finding ui-finding decided source-{categoryClass(f.category)}">
                   <div class="verdict">
                     <span class="badge {severityBadge[f.severity]}">{f.severity}</span>
                     <span class="engine-badge">{f.engine}</span>
@@ -857,8 +862,8 @@
                     {/if}
                   </div>
                   <p class="explain">{f.explanation}</p>
-                  <div class="decision-row one-up">
-                    <button class="undo-accept" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}>↺ Undo accept</button>
+                  <div class="actions">
+                    <button class="ui-btn small" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}><UiIcon name="undo" />Undo accept</button>
                   </div>
                 </div>
               {/each}
@@ -866,10 +871,10 @@
           {/if}
 
           {#if grIgnoredFindings.length > 0}
-            <details class="section ignored-section">
+            <details class="section plain ignored-section">
               <summary class="section-title ignored-summary">Ignored ({grIgnoredFindings.length})</summary>
               {#each grIgnoredFindings as f}
-                <div class="finding source-{categoryClass(f.category)}">
+                <div class="finding ui-finding decided source-{categoryClass(f.category)}">
                   <div class="verdict">
                     {#if findingNumberMap.has(f.id)}<span class="finding-num-badge" title="Marked in the verse text">{findingNumberMap.get(f.id)}</span>{/if}
                     <span class="badge {severityBadge[f.severity]}">{f.severity}</span>
@@ -885,14 +890,14 @@
                     {/if}
                   </div>
                   <p class="explain">{f.explanation}</p>
-                  <div class="decision-row two-up">
+                  <div class="actions">
                     <button
-                      class="edit-inline"
+                      class="ui-btn small"
                       on:click={() => editFinding(f)}
                       disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey)}
                       title={$checkingProgress.running ? `${$waitWords} before editing` : "Edit this verse"}
-                    >✎ Edit verse</button>
-                    <button class="undo-ignore" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}>↺ Undo ignore</button>
+                    ><UiIcon name="rename" />Edit verse</button>
+                    <button class="ui-btn small" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}><UiIcon name="undo" />Undo ignore</button>
                   </div>
                 </div>
               {/each}
@@ -933,19 +938,19 @@
             <span class="ai-run-label">Run for:</span>
             <div class="ai-run-buttons">
               <button
-                class="ai-scope-btn"
+                class="ui-btn small"
                 on:click={() => startAIReview("verse")}
                 disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey) || aiJobBusy || $proofreadingRunning}
                 title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review for this verse in the background"}
               >Verse</button>
               <button
-                class="ai-scope-btn"
+                class="ui-btn small"
                 on:click={() => startAIReview("chapter")}
                 disabled={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
                 title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review across every verse in this chapter"}
               >Chapter</button>
               <button
-                class="ai-scope-btn"
+                class="ui-btn small"
                 on:click={() => startAIReview("book")}
                 disabled={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
                 title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review across every verse in this book"}
@@ -982,9 +987,9 @@
               {/if}
               <div class="ai-job-actions">
                 {#if ["queued", "running", "cancelling"].includes(visibleAIJob.state)}
-                  <button on:click={cancelAIReview} disabled={visibleAIJob.state === "cancelling"}>{visibleAIJob.state === "cancelling" ? "Cancelling…" : "Cancel"}</button>
+                  <button class="ui-btn small danger" on:click={cancelAIReview} disabled={visibleAIJob.state === "cancelling"}><UiIcon name="close" />{visibleAIJob.state === "cancelling" ? "Cancelling…" : "Cancel"}</button>
                 {:else if ["failed", "cancelled"].includes(visibleAIJob.state)}
-                  <button on:click={retryAIReview}>Retry</button>
+                  <button class="ui-btn small" on:click={retryAIReview}><UiIcon name="rebuild" />Retry</button>
                 {/if}
               </div>
             </div>
@@ -1002,7 +1007,7 @@
               <p class="ai-error">{visibleAIExplainError}</p>
             </div>
           {:else if aiExplainResult}
-            <div class="section ai-explain-section">
+            <div class="section plain ai-explain-result">
               <div class="section-title">
                 AI explanation
                 {#if !aiExplainRestored}<span class="ai-cost">{aiUsageLine(aiExplainResult.usage)}</span>{/if}
@@ -1012,7 +1017,7 @@
               {/if}
               <p class="ai-summary">{aiExplainResult.summary}</p>
               {#each aiExplainResult.checkReviews as review}
-                <div class="finding ai-check-review">
+                <div class="finding ui-finding ai-check-review">
                   <div class="verdict">
                     <span class="badge {severityBadge[review.severity] ?? 'badge-review'}">{review.verdict}</span>
                     <span class="check-id">{review.tool}{review.group_id ? ` · ${review.group_id}` : ""}</span>
@@ -1022,7 +1027,7 @@
                 </div>
               {/each}
               {#each aiExplainResult.qaIssues as issue}
-                <div class="finding ai-qa-issue">
+                <div class="finding ui-finding ai-qa-issue">
                   <div class="verdict">
                     <span class="badge {severityBadge[issue.severity] ?? 'badge-review'}">{issue.severity}</span>
                     <span class="check-id">{issue.title}</span>
@@ -1099,6 +1104,9 @@
      no `display` is ever set on a .tab-panel, and this rule holds the line. */
   .tab-panel[hidden] { display: none !important; }
   .section { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  /* #529: a section whose findings are cards has no box of its own. A card in
+     a box was two frames round one thing. */
+  .section.plain { border: 0; border-radius: 0; padding: 0; }
   .section-title { font-size: var(--fs-xs); font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .ignored-summary { cursor: pointer; user-select: none; margin-bottom: 0; list-style: none; }
   .ignored-summary::-webkit-details-marker { display: none; }
@@ -1108,22 +1116,25 @@
   .live { display: flex; align-items: center; gap: 5px; font-size: var(--fs-2xs); font-weight: 700; color: var(--pass); }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--pass-bg); border-top-color: var(--pass); animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .finding { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 10px; }
-  .finding:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+  /* #529: a finding is a card (.ui-finding, index.css), as on the
+     Proofreading tab; this only spaces one from the next. */
+  .finding { margin-top: 8px; }
+  .finding:first-child { margin-top: 0; }
+  .finding.decided { background: var(--surface-2); }
   /* Same four-colour source legend as the verse-text underlines (index.css
      mark.m-*), so a green underline in the verse and its tN entry here read
-     as one thing. Class names come from highlight.ts's categoryClass(). */
-  .finding[class*="source-m-"] { border-left: 3px solid transparent; padding-left: 8px; }
+     as one thing: the card's left edge. Class names come from highlight.ts's
+     categoryClass(). */
   .finding.source-m-tn { border-left-color: var(--tn); }
   .finding.source-m-tw { border-left-color: var(--tw); }
   .finding.source-m-align { border-left-color: var(--align); }
   .finding.source-m-gr { border-left-color: var(--gr); }
-  .verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; }
-  .badge { font-size: var(--fs-2xs); font-weight: 700; padding: 3px 8px; border-radius: 5px; flex-shrink: 0; }
+  .verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; }
+  .badge { font-size: var(--fs-3xs); font-weight: 600; padding: 1px 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
   .badge-wrong { background: var(--danger-bg); color: var(--danger); }
   .badge-review { background: var(--warning-bg); color: var(--warning); }
   .badge-decided { background: var(--success-bg); color: var(--success); text-transform: capitalize; }
-  .check-id { font-size: var(--fs-xs); color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
+  .check-id { font-size: var(--fs-3xs); font-weight: 600; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
   .engine-badge { font-size: var(--fs-3xs); font-weight: 700; text-transform: capitalize; color: var(--accent); background: var(--accent-bg); padding: 2px 7px; border-radius: 999px; flex-shrink: 0; }
   .finding-num-badge {
     display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
@@ -1138,44 +1149,39 @@
   .save-state { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; }
   .save-state.saved { color: var(--success); }
   .save-state.failed { color: var(--danger); }
-  .explain { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.6; margin: 0 0 8px; }
-  .evidence { font-size: var(--fs-xs); color: var(--text-2); padding-left: 16px; margin: 0 0 8px; }
-  .decision-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-  .decision-row.two-up { grid-template-columns: 1fr 1fr; }
-  .decision-row.one-up { grid-template-columns: 1fr; }
-  .decision-row button { padding: 7px; font-size: var(--fs-xs); font-weight: 700; border-radius: 6px; border: none; cursor: pointer; }
-  .accept { background: var(--success); color: #fff; }
-  .ignore { background: #F5EBFC; color: #9333EA; }
-  .undo-ignore, .undo-accept { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border-strong); }
-  .edit-inline { background: var(--accent-bg); color: var(--accent); }
+  .explain { font-size: var(--fs-xs); color: var(--text); line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+  .evidence { font-size: var(--fs-2xs); color: var(--text-2); padding-left: 16px; margin: 0; }
+  /* The card's buttons: the app's own small ones (index.css), as wide as
+     their words, wrapping in a narrow column. */
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+  .actions :global(.ui-btn) { gap: 5px; font-weight: 700; }
+  .actions :global(.ui-btn svg), .greek-room-run :global(.ui-btn svg) { width: 14px; height: 14px; }
   .none { font-size: var(--fs-xs); color: var(--text-3); }
   .none.failed { color: var(--danger); }
   .unmatched { margin: 4px 0; font-size: var(--fs-2xs); color: var(--warning); }
-  .greek-room-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
-  .run-greek-room { font-size: var(--fs-xs); font-weight: 600; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer; }
-  .run-greek-room:disabled { opacity: 0.6; cursor: not-allowed; }
+  .greek-room-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; }
+  .greek-room-run :global(.ui-btn) { gap: 5px; font-weight: 700; }
   .not-run { font-size: var(--fs-2xs); color: var(--text-2); }
   /* #202: the chapter's Greek Room result, under the run button. */
-  .chapter-summary { margin: 4px 0 8px; font-size: var(--fs-xs); color: var(--text-2); }
-  .decision-row button:disabled { opacity: .55; cursor: not-allowed; }
+  .chapter-summary { margin: 0 0 8px; font-size: var(--fs-2xs); color: var(--text-2); }
   /* The bar's one action slot item: the count as text (#486). */
   .open-count { font-size: var(--fs-2xs); color: var(--text-2); white-space: nowrap; }
-  .ai-run-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .ai-run-label { font-size: var(--fs-sm); font-weight: 700; color: var(--text); white-space: nowrap; }
+  /* #529: the AI review tab's buttons are the app's own small ones, and its
+     explanation's items are cards, as on the other tabs. */
+  .ai-run-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .ai-run-label { font-size: var(--fs-xs); font-weight: 700; color: var(--text); white-space: nowrap; }
   .ai-run-buttons { display: flex; gap: 6px; margin-left: auto; }
-  .ai-scope-btn { padding: 7px 12px; font-size: var(--fs-xs); font-weight: 700; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--accent); cursor: pointer; white-space: nowrap; }
-  .ai-scope-btn:disabled { opacity: .55; cursor: not-allowed; }
+  .ai-run-buttons :global(.ui-btn) { font-weight: 700; color: var(--accent); }
+  .ai-explain-result .ai-summary { margin-bottom: 8px; }
   .empty-panel { padding: 10px 12px; font-size: var(--fs-sm); color: var(--text-3); display: flex; align-items: flex-start; gap: 10px; }
   .empty-panel span { flex: 1; }
   .ai-explain-section { border-color: var(--accent); }
   .ai-cost { margin-left: auto; font-size: var(--fs-2xs); font-weight: 400; color: var(--text-3); }
-  .ai-summary { font-size: var(--fs-sm); color: var(--text); line-height: 1.5; margin: 0 0 10px; }
+  .ai-summary { font-size: var(--fs-xs); color: var(--text); line-height: 1.5; margin: 0 0 10px; }
   .ai-error { font-size: var(--fs-sm); color: var(--danger); line-height: 1.5; margin: 0; }
   .ai-stale { font-size: var(--fs-xs); color: var(--warning); line-height: 1.5; margin: 0 0 8px; }
-  .ai-suggestion { font-size: var(--fs-xs); color: var(--accent); margin: -4px 0 8px; }
+  .ai-suggestion { font-size: var(--fs-2xs); color: var(--pass); margin: 0; }
   .ai-review-controls { border-color: var(--accent); }
-  .ai-job-actions button { padding: 6px; font-size: var(--fs-2xs); font-weight: 700; border-radius: 6px; border: 1px solid var(--border-strong); color: var(--accent); background: var(--surface); cursor: pointer; }
-  .ai-job-actions button:disabled { opacity: .55; cursor: not-allowed; }
   .ai-job-status { margin-top: 9px; padding: 8px; border-radius: 7px; color: var(--accent); background: var(--accent-bg); }
   .ai-job-status.failed { color: var(--danger); background: var(--danger-bg); }
   .ai-job-status > div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-2xs); }
@@ -1184,7 +1190,9 @@
   .ai-selection-tally { margin-top: 3px; color: inherit; }
   .ai-selection-tally b { color: inherit; }
   .ai-failure-list { margin-top: 7px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); font-size: var(--fs-3xs); line-height: 1.4; overflow-wrap: anywhere; }
-  .ai-job-actions { margin-top: 6px; }
+  .ai-job-actions { display: flex; gap: 6px; margin-top: 6px; }
+  .ai-job-actions :global(.ui-btn) { gap: 5px; font-weight: 700; background: var(--surface); }
+  .ai-job-actions :global(.ui-btn svg) { width: 14px; height: 14px; }
   .ai-job-background { margin-top: 9px; padding: 8px; border-radius: 7px; font-size: var(--fs-3xs); line-height: 1.4; color: var(--text-2); background: var(--surface-2); }
   .ai-control-error { margin: 8px 0 0; font-size: var(--fs-2xs); line-height: 1.4; color: var(--danger); overflow-wrap: anywhere; }
   /* #487: the Language QA tab is its own component; it lays out the full
