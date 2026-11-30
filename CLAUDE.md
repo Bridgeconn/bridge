@@ -501,7 +501,13 @@ app is read-only while a run is active, and it never runs beside Collection QA o
 a check job. Engine: `proofreading_service.py` (what the engine offers),
 `proofreading_jobs.py` (the run), `tc_ai_bridge/proofreading.py` (one book); UI:
 `ProofreadingPanel.svelte`, `ProofreadingStartDialog.svelte`,
-`ProofreadingReportDialog.svelte`. Merged 2026-11-25 (PR #523). **Its findings are
+`ProofreadingReportDialog.svelte`. Since #528 (2026-11-30) each book's row on the
+dashboard carries its proofreading state too: Proofread opens the same start
+dialog for that one book, and View proofreading report shows that book's findings
+in the report card (`BookProofreadingReport.svelte`; the table is
+`ProofreadingBookFindings.svelte`, shared with the report dialog). Frontend only:
+the same `proofreading.*` calls, and a book that has a report is read again only
+after a confirmation that names the cost. Merged 2026-11-25 (PR #523). **Its findings are
 not validated:** every test uses a scripted reader, the toolkit was calibrated on a
 different model, and the one real reading so far is a single short book that Joel
 judged by eye on 2026-11-25. Nobody has compared a run with the toolkit's own

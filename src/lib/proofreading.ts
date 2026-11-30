@@ -6,9 +6,9 @@
 //
 // It polls only while a run is active, every POLL_MS, and not at all
 // otherwise: the performance contract's "zero pollers awake when idle".
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { bridge } from "./api/bridgeClient";
-import type { ProofreadingSnapshot } from "./types/proofreading";
+import type { ProofreadingReport, ProofreadingSnapshot } from "./types/proofreading";
 
 export const POLL_MS = 1000;
 const ACTIVE = new Set(["queued", "running", "cancelling"]);
@@ -18,13 +18,33 @@ export const proofreading = writable<ProofreadingSnapshot | null>(null);
 /** True while a run is active: book switching, editing and checks are held. */
 export const proofreadingRunning = writable(false);
 
+/** Each book's recorded run (proofreading.report: read from the recorded runs
+ *  alone, no book is opened), or null before the first read. A run's own
+ *  snapshot lists only the books of that run, so what is true of every book
+ *  of the project (#528: a book row's proofreading icon, one book's report on
+ *  the dashboard) is read from here. */
+export const proofreadingRecord = writable<ProofreadingReport | null>(null);
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sequence = 0;
+let recordSequence = 0;
+
+/** Read every book's recorded run. Asked for by the dashboard when it opens on
+ *  a project, and here whenever a run stops, which is when a record changes. */
+export async function refreshProofreadingRecord(): Promise<void> {
+  const ticket = ++recordSequence;
+  const report = await bridge.proofreadingReport();
+  if (ticket === recordSequence) proofreadingRecord.set(report);
+}
 
 function publish(snapshot: ProofreadingSnapshot): boolean {
+  const wasActive = get(proofreadingRunning);
   proofreading.set(snapshot);
   const active = ACTIVE.has(snapshot.state);
   proofreadingRunning.set(active);
+  // The record is a convenience for the dashboard: a read that fails leaves
+  // the last one in place, and the next run or the next open reads it again.
+  if (wasActive && !active) void refreshProofreadingRecord().catch(() => {});
   return active;
 }
 
@@ -79,8 +99,23 @@ export function stopProofreading(): void {
   ++sequence;
   if (timer) clearTimeout(timer);
   timer = undefined;
+  ++recordSequence;
   proofreading.set(null);
   proofreadingRunning.set(false);
+  proofreadingRecord.set(null);
+}
+
+/** Ask where to save, then write the stored findings of one book, or of every
+ *  book read when none is named, as one CSV (TSV when the chosen name ends in
+ *  .tsv). Returns the line to show the reviewer, or "" when they cancelled. */
+export async function exportProofreadingFindings(projectName: string, bookId = ""): Promise<string> {
+  const stem = (projectName || "project").replace(/[^\p{L}\p{N}_-]+/gu, "-");
+  const name = bookId ? `${stem}-${bookId.toUpperCase()}-proofreading.csv` : `${stem}-proofreading.csv`;
+  const path = await bridge.pickSavePath(name);
+  if (!path) return "";
+  const format = path.toLowerCase().endsWith(".tsv") ? "tsv" : "csv";
+  const written = await bridge.proofreadingExport(path, format, bookId ? [bookId] : null);
+  return `Exported ${written.rows.toLocaleString()} findings to ${written.path}`;
 }
 
 /** "1.2k", "3.4M": a token count for a status line. */

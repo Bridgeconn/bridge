@@ -2,16 +2,17 @@
   /** The proofreading report (#505): what the run found, book by book. The
    *  summary comes from proofreading.report, which reads only each book's
    *  recorded run and so answers at once for a whole Bible; a book's rows are
-   *  fetched when it is picked. Reading only: nothing here applies a finding
-   *  or writes anything but the export file the reviewer asks for. */
+   *  fetched when it is picked, and shown by ProofreadingBookFindings (shared
+   *  with the dashboard's one-book report, #528). Reading only: nothing here
+   *  applies a finding or writes anything but the export file the reviewer
+   *  asks for. */
   import { onMount } from "svelte";
   import { bridge } from "../api/bridgeClient";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
-  import { compactCount } from "../proofreading";
-  import type {
-    ProofreadingReport, ProofreadingReportBook, ProofreadingRow, ProofreadingRows,
-  } from "../types/proofreading";
+  import { compactCount, exportProofreadingFindings } from "../proofreading";
+  import ProofreadingBookFindings from "./ProofreadingBookFindings.svelte";
+  import type { ProofreadingReport, ProofreadingReportBook, ProofreadingRows } from "../types/proofreading";
 
   export let projectName = "";
   export let onClose: () => void;
@@ -25,9 +26,6 @@
   let rows: ProofreadingRows | null = null;
   let rowsLoading = false;
   let rowsFor = 0;
-  let severity = "";
-  let issueType = "";
-  let search = "";
   let notice = "";
   let exporting = false;
 
@@ -54,9 +52,6 @@
   async function pick(bookId: string): Promise<void> {
     selected = bookId;
     rows = null;
-    severity = "";
-    issueType = "";
-    search = "";
     rowsLoading = true;
     const ticket = ++rowsFor;
     try {
@@ -75,20 +70,9 @@
 
   $: readBooks = (report?.books ?? []).filter((book) => book.state === "done");
   $: book = readBooks.find((b) => b.bookId === selected) ?? null;
-  $: issueTypes = Array.from(new Set((rows?.rows ?? []).map((row) => row.issueType))).sort();
-  $: needle = search.trim().toLowerCase();
-  $: shown = (rows?.rows ?? []).filter((row) =>
-    (!severity || row.severity === severity)
-    && (!issueType || row.issueType === issueType)
-    && (!needle || [row.original, row.suggested, row.explanation, row.referenceNote, `${row.chapter}:${row.verse}`]
-      .some((text) => text.toLowerCase().includes(needle))));
 
   function count(of: ProofreadingReportBook, name: (typeof SEVERITIES)[number]): number {
     return of.bySeverity?.[name] ?? 0;
-  }
-
-  function place(row: ProofreadingRow): string {
-    return row.chapter.toLowerCase() === "intro" ? "Intro" : `${row.chapter}:${row.verse}`;
   }
 
   function tone(name: string): string {
@@ -108,13 +92,7 @@
     exporting = true;
     notice = "";
     try {
-      const stem = (projectName || "project").replace(/[^\p{L}\p{N}_-]+/gu, "-");
-      const name = onlyThisBook && selected ? `${stem}-${selected.toUpperCase()}-proofreading.csv` : `${stem}-proofreading.csv`;
-      const path = await bridge.pickSavePath(name);
-      if (!path) return;
-      const format = path.toLowerCase().endsWith(".tsv") ? "tsv" : "csv";
-      const written = await bridge.proofreadingExport(path, format, onlyThisBook && selected ? [selected] : null);
-      notice = `Exported ${written.rows.toLocaleString()} findings to ${written.path}`;
+      notice = await exportProofreadingFindings(projectName, onlyThisBook ? selected : "");
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -191,62 +169,7 @@
           {#if !book}
             <p class="empty">{readBooks.length ? "Pick a book on the left to see its findings." : "No book has been proofread yet."}</p>
           {:else}
-            <div class="book-head">
-              <div>
-                <h3>{book.bookName || book.bookId.toUpperCase()}</h3>
-                <p class="muted">
-                  {(book.findings ?? 0).toLocaleString()} findings{#if book.completedAt} · read {new Date(book.completedAt).toLocaleString()}{/if}{#if book.reference} · against {book.reference}{/if}{#if book.model} · {book.model}{/if}
-                </p>
-                <p class="muted">
-                  The reader reported {book.reported ?? 0}; {book.unplaced ?? 0} could not be found in the text and {book.overlapping ?? 0} overlapped another, so they were not kept.
-                  {#if book.hasReference === false}No reference text was available for this book.{/if}
-                  {#each book.notes ?? [] as line}{" "}{line}{/each}
-                </p>
-              </div>
-              <div class="book-actions">
-                {#if rows?.files.workbook}
-                  <button type="button" class="ui-btn small" on:click={() => open(rows?.files.workbook)}>Open workbook</button>
-                {/if}
-                <button type="button" class="ui-btn small" disabled={exporting} on:click={() => exportCsv(true)}>Export this book</button>
-              </div>
-            </div>
-            <div class="filters">
-              <select bind:value={severity} aria-label="Severity">
-                <option value="">Every severity</option>
-                {#each SEVERITIES as name}<option value={name}>{name}</option>{/each}
-              </select>
-              <select bind:value={issueType} aria-label="Issue type">
-                <option value="">Every issue type</option>
-                {#each issueTypes as name}<option value={name}>{name}</option>{/each}
-              </select>
-              <input type="search" bind:value={search} placeholder="Find in the findings" aria-label="Find in the findings" />
-              <span class="muted shown">{shown.length.toLocaleString()} of {(rows?.rows.length ?? 0).toLocaleString()}</span>
-            </div>
-            {#if rowsLoading}
-              <p class="empty">Loading the findings…</p>
-            {:else if !shown.length}
-              <p class="empty">{rows?.rows.length ? "No finding matches these filters." : "The run found nothing to report in this book."}</p>
-            {:else}
-              <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Where</th><th>Severity</th><th>Issue</th><th>Text and proposal</th><th>Why</th></tr></thead>
-                  <tbody>
-                    {#each shown as row (row.id)}
-                      <tr>
-                        <td class="where">{place(row)}{#if row.location && row.location !== "Verse text"}<span class="muted block">{row.location}</span>{/if}</td>
-                        <td><span class="pill {tone(row.severity)}">{row.severity}</span><span class="muted block">{row.confidence}</span></td>
-                        <td>{row.issueType}{#if row.decisionNeeded && row.decisionNeeded !== "No"}<span class="muted block">decision: {row.decisionNeeded}</span>{/if}</td>
-                        <td class="text">
-                          <span class="original">{row.original}</span>
-                          {#if row.suggested}<span class="suggested"><span class="arrow" aria-hidden="true">→</span>{row.suggested}</span>{/if}
-                        </td>
-                        <td class="why">{row.explanation}{#if row.referenceNote}<span class="muted block">{row.referenceNote}</span>{/if}</td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
-            {/if}
+            <ProofreadingBookFindings {book} {rows} loading={rowsLoading} {exporting} onExport={() => exportCsv(true)} onOpen={open} />
           {/if}
         </section>
       </div>
@@ -260,9 +183,7 @@
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-shrink: 0; }
   .heading { min-width: 0; }
   h2 { margin: 0; font-size: var(--fs-lg); color: var(--text); overflow-wrap: anywhere; }
-  h3 { margin: 0; font-size: var(--fs-md); color: var(--text); }
   .note, .muted { margin: 2px 0 0; color: var(--text-2); font-size: var(--fs-3xs); line-height: 1.45; }
-  .block { display: block; margin-top: 2px; }
   .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .ui-btn.quiet { color: var(--accent); }
   .ui-btn.quiet:hover:not(:disabled) { border-color: transparent; }
@@ -291,22 +212,5 @@
   .pill.danger { background: var(--danger-bg); color: var(--danger); }
   .pill.warning { background: var(--warning-bg); color: var(--warning); }
   .rows { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-  .book-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-shrink: 0; }
-  .book-actions { display: flex; gap: 6px; flex-shrink: 0; }
-  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
-  select, input[type="search"] { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-2xs); }
-  input[type="search"] { flex: 1 1 180px; min-width: 0; }
-  .shown { margin: 0 0 0 auto; white-space: nowrap; }
-  .table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
-  table { width: 100%; border-collapse: collapse; font-size: var(--fs-2xs); }
-  th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-3xs); font-weight: 650; text-align: left; white-space: nowrap; }
-  td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); line-height: 1.45; }
-  tr:last-child td { border-bottom: 0; }
-  .where { white-space: nowrap; font-weight: 650; }
-  .text { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
-  .original { display: block; }
-  .suggested { display: block; margin-top: 3px; color: var(--pass); }
-  .arrow { margin-right: 5px; color: var(--text-3); }
-  .why { min-width: 220px; overflow-wrap: anywhere; }
   @media (max-width: 900px) { .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(90px, 30%) minmax(0, 1fr); } .books { border-right: 0; border-bottom: 1px solid var(--border); } }
 </style>

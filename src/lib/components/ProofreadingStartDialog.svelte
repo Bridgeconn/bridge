@@ -3,7 +3,12 @@
    *  and what it would cost, before anything is sent. It reads
    *  proofreading.preflight, which is worked out offline; choosing a reference
    *  folder is the only thing here that changes anything. Pure UI otherwise:
-   *  the panel that opens it starts the run. */
+   *  the panel that opens it starts the run.
+   *
+   *  #528: with `bookId` it is one book's dialog, opened from the book's row
+   *  on the dashboard: the same AI, reference and language, that book's
+   *  estimate alone, and no choice of books. With `again` it is the
+   *  confirmation before a book that has a report is read once more. */
   import { onMount } from "svelte";
   import { bridge } from "../api/bridgeClient";
   import { compactCount } from "../proofreading";
@@ -11,6 +16,14 @@
 
   /** Another check is running on the dashboard: the dialog opens, Start does not. */
   export let checkRunning = false;
+  /** One book's Proofread on the dashboard: the dialog names the book, drops
+   *  the choice of books and the re-read tick, and Start reads that book. */
+  export let bookId = "";
+  /** The book's name for the title, known before the preflight answers. */
+  export let bookName = "";
+  /** With `bookId`: the book has a report and is read again though unchanged.
+   *  The dialog says what that costs and that the report is replaced. */
+  export let again = false;
   export let onStart: (books: string[] | null, force: boolean) => void;
   export let onClose: () => void;
 
@@ -81,9 +94,14 @@
     chosen = chosen;
   }
 
+  $: single = Boolean(bookId);
+  $: theBook = single ? (preflight?.books ?? []).find((book) => book.bookId.toLowerCase() === bookId.toLowerCase()) ?? null : null;
+  $: name = bookName || theBook?.bookName || bookId.toUpperCase();
+  $: title = single ? `Proofread ${name}${again ? " again" : ""}` : "Proofread";
   $: readable = (preflight?.books ?? []).filter((book) => book.supported);
   $: unsupported = (preflight?.books ?? []).length - readable.length;
   $: selected = readable.filter((book) => {
+    if (single) return book === theBook;
     const id = book.bookId.toLowerCase();
     if (scope === "ot") return OLD_TESTAMENT.has(id);
     if (scope === "nt") return !OLD_TESTAMENT.has(id);
@@ -104,13 +122,17 @@
     : !preflight.aiReady ? "Set up the AI in Settings > AI provider"
     : preflight.haltReason ? "The AI provider is not taking requests just now"
     : preflight.reference.error ? "Choose a reference Bible"
+    : single && selected.length === 0 ? "This book cannot be proofread"
     : selected.length === 0 ? "Choose at least one book"
     : checkRunning || preflight.checkRunning ? "A check is already running"
     : "";
 
   function start(): void {
     if (blocked || !preflight) return;
-    onStart(scope === "all" ? null : selected.map((book) => book.bookId), force);
+    // One book is always named, and read again only when that was asked for:
+    // without it the engine skips a book unchanged since its recorded run.
+    if (single) onStart(selected.map((book) => book.bookId), again);
+    else onStart(scope === "all" ? null : selected.map((book) => book.bookId), force);
   }
 
   function cost(usd: number): string {
@@ -122,7 +144,7 @@
 
 <div class="overlay">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="proofreading-start-title" bind:this={dialog}>
-    <h2 id="proofreading-start-title">Proofread</h2>
+    <h2 id="proofreading-start-title">{title}</h2>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading && !preflight}
       <p class="note first">Checking what a run needs…</p>
@@ -166,6 +188,20 @@
         </dd>
       </dl>
 
+      {#if single}
+        {#if !theBook}
+          <p class="why-not">{name} is not a book of this project.</p>
+        {:else if !theBook.supported}
+          <p class="why-not">{name} is outside the 66 books the proofreading toolkit knows and cannot be read.</p>
+        {:else if again}
+          <p class="again" role="note">
+            {name} already has a proofreading report{#if theBook.previous?.completedAt}{` (read ${new Date(theBook.previous.completedAt).toLocaleString()}, ${(theBook.previous.findings ?? 0).toLocaleString()} ${theBook.previous.findings === 1 ? "finding" : "findings"})`}{/if}.
+            Reading it again sends the whole book to the AI provider once more and
+            {preflight.planUsage ? "uses your ChatGPT plan allowance" : "is charged to your API key"}.
+            When the new reading finishes, it replaces the report you have now.
+          </p>
+        {/if}
+      {:else}
       <div class="scope" role="radiogroup" aria-label="Books to proofread">
         <label><input type="radio" name="proofreading-scope" value="all" bind:group={scope} /> All {readable.length} books</label>
         <label><input type="radio" name="proofreading-scope" value="ot" bind:group={scope} /> Old Testament</label>
@@ -189,24 +225,32 @@
         <input type="checkbox" bind:checked={force} />
         Also read books unchanged since they were last proofread
       </label>
+      {/if}
 
       <p class="estimate" aria-live="polite">
-        <strong>{selected.length} {selected.length === 1 ? "book" : "books"}</strong>
+        <strong>{single ? name : `${selected.length} ${selected.length === 1 ? "book" : "books"}`}</strong>
         <span>about {total.requests.toLocaleString()} requests</span>
         <span>~{compactCount(total.tokens)} tokens</span>
         <span class="cost" class:plan={preflight.planUsage}>{preflight.planUsage ? "uses your ChatGPT plan allowance" : cost(total.usd)}</span>
-        <span class="muted">estimate{#if alreadyRead && !force}; {alreadyRead} already read {alreadyRead === 1 ? "is" : "are"} skipped if unchanged{/if}</span>
+        <span class="muted">estimate{#if !single && alreadyRead && !force}; {alreadyRead} already read {alreadyRead === 1 ? "is" : "are"} skipped if unchanged{/if}</span>
       </p>
-      <p class="note">
-        Each book's text and the reference are sent to the AI provider, a few chapters at a time. Every finding is a
-        proposal for a person to review: no Scripture is changed. Editing and switching books wait until the run ends;
-        Pause stops after the current book, and a book that was read is never paid for twice.
-      </p>
+      {#if single}
+        <p class="note">
+          The book's text and the reference are sent to the AI provider, a few chapters at a time. Every finding is a
+          proposal for a person to review: no Scripture is changed. Editing and switching books wait until the run ends.
+        </p>
+      {:else}
+        <p class="note">
+          Each book's text and the reference are sent to the AI provider, a few chapters at a time. Every finding is a
+          proposal for a person to review: no Scripture is changed. Editing and switching books wait until the run ends;
+          Pause stops after the current book, and a book that was read is never paid for twice.
+        </p>
+      {/if}
     {/if}
     <div class="buttons">
       {#if blocked && !loading}<span class="blocked" role="status">{blocked}</span>{/if}
       <button type="button" class="ui-btn" on:click={onClose}>Cancel</button>
-      <button type="button" class="ui-btn primary" disabled={Boolean(blocked)} on:click={start}>Start</button>
+      <button type="button" class="ui-btn primary" disabled={Boolean(blocked)} on:click={start}>{single && again ? "Proofread again" : "Start"}</button>
     </div>
   </div>
 </div>
@@ -231,6 +275,8 @@
   .book-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .read { color: var(--pass); font-size: var(--fs-2xs); }
   .recheck { padding-top: 10px; border-top: 1px solid var(--border); }
+  .why-not { margin: 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--danger); font-size: var(--fs-2xs); line-height: 1.5; }
+  .again { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warning-bg); color: var(--warning); font-size: var(--fs-2xs); line-height: 1.5; }
   .estimate { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 12px; border-radius: 8px; background: var(--accent-bg); color: var(--text); font-size: var(--fs-2xs); }
   .cost { font-weight: 650; }
   .cost.plan { color: var(--accent); }

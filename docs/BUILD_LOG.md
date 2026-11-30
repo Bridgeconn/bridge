@@ -28679,3 +28679,79 @@ serves.
 **State at the end of the day.** `main` is at `f5e39ee` and level with
 `origin/main`. No open pull request. #505, #521, #522, #525 and #527 are closed
 and Done on the project board. Nothing of this work is left on a branch.
+
+## 2026-11-30 — One book's proofreading from its row on the dashboard (#528)
+
+Tester feedback on 0.27.0, brought by Joel: the proofreading run could only be
+started from the header's Proofread button and read in the big report dialog.
+A book's row already carries its QA state as an icon; the same was asked for
+proofreading. Done on the branch `proofread-per-book-528`, not on `main`: Joel
+asked for a branch per item from this round of feedback, tested locally, then a
+pull request.
+
+**What changed (frontend only).**
+
+- A book row has a second icon, after the QA one. **Proofread** on a book with
+  no proofreading report; **View proofreading report** once it has one; a
+  spinner while it is being read.
+- Proofread opens `ProofreadingStartDialog` in a new one-book mode (`bookId`,
+  `bookName`): AI, Reference with Change, Language, that book's estimate, Cancel
+  and Start. No choice of books and no "also read unchanged books" tick.
+- View proofreading report shows that book's findings in the report card, in
+  place of the QA report (`BookProofreadingReport.svelte`): counts by severity,
+  the filters, the table, Open workbook and Export this book. The row's View QA
+  report, or the card's close icon, goes back to the QA report.
+- The card has **Proofread again**. It opens the same dialog with `again`: it
+  says when the book was read and how many findings it has, that the whole book
+  is sent again, what that uses, and that the new reading replaces the report.
+  Only its "Proofread again" button starts anything, and it starts with
+  `force: true`, since the engine skips a book unchanged since its recorded run.
+- While a book started from its row is read, the card shows the run (stage,
+  parts read, elapsed, Cancel) and then the new report.
+- `ProofreadingBookFindings.svelte` is the findings table taken out of
+  `ProofreadingReportDialog.svelte`, so the dialog and the card show one thing.
+  The dialog's markup and behaviour are otherwise as they were.
+- `proofreading.ts` has a new store, `proofreadingRecord` (the answer of
+  `proofreading.report`), read when the dashboard opens on a project and again
+  whenever a run stops, and `exportProofreadingFindings`, the export the dialog
+  already did, now shared.
+
+**Why the rows read the record and not the run's snapshot.**
+`ProofreadingJobManager` never clears its last job, so once a run has finished
+in a session `proofreading.status` answers with that run's books only. A row's
+icon judged by it would lose every other book's report after one book was read.
+`proofreading.report` reads `proofreadRuns[]` for every book and opens none.
+
+**Engine: nothing.** `proofreading.start` already takes a list of books and
+`force`; `proofreading.rows` already peeks one book's findings without opening
+it. No new RPC, no schema change, no change to what a run sends or stores. A
+finding is still a row in a report.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 149
+files, 1535 tests passed, among them the new
+`ProjectDashboardProofreading.test.ts` (9 tests: the row icon in each state, the
+one-book dialog and what it sends, a book the toolkit cannot read, the report in
+the card with filter, export and workbook, going back to the QA report, the
+confirmation before a second reading and `force`, the new report after a run
+ends with the other books' icons kept, a run that stops at a plan limit, a
+start that fails). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python and no Rust file
+changed. The desktop app: nothing here was looked at in a window, and no real
+reading was started, so no token was spent.
+
+**Not verified, for a look in the desktop app at 1366x768.** Four icons on a
+book row beside a long book name and a QA chip; the findings table inside the
+report card (its own scrolling, the sticky column heads, the horizontal scroll
+when the card is narrow); the four severity tiles; the one-book dialog and its
+"again" notice; the card while a book is read; the stacked layout below 900px.
+
+**Seen on the way, not changed.**
+
+- The header bar's idle line counts only the books of the last run of the
+  session ("1 of 66 books proofread" after one book is read alone, though more
+  were read before). Same cause as above. It was already so after a "Choose
+  books" run; reading one book from its row makes it easy to meet.
+- The report's line "3 findings· read ... · against esv" has no space before
+  its first and third dot: the space that opens an `{#if}` block is dropped.
+  The line was moved as it was.

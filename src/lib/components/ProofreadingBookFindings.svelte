@@ -1,0 +1,133 @@
+<script lang="ts">
+  /** One book's proofreading findings (#505, shared since #528): what the
+   *  run recorded for the book, the filters and the table. Two hosts: the
+   *  report dialog, beside its list of books, and the dashboard's report card
+   *  for a single book. Pure display: the host fetches the rows and does the
+   *  export and the opening of a file. Reading only, as the report is. */
+  import type { ProofreadingReportBook, ProofreadingRow, ProofreadingRows } from "../types/proofreading";
+
+  export let book: ProofreadingReportBook;
+  export let rows: ProofreadingRows | null = null;
+  export let loading = false;
+  export let exporting = false;
+  /** False where the host already names the book in its own heading. */
+  export let showName = true;
+  export let onExport: () => void;
+  export let onOpen: (path: string | undefined) => void;
+
+  const SEVERITIES = ["High", "Medium", "Low"] as const;
+
+  let severity = "";
+  let issueType = "";
+  let search = "";
+
+  // Another book starts with no filter: one book's issue types are not the next one's.
+  let shownFor = "";
+  $: if (book.bookId !== shownFor) { shownFor = book.bookId; severity = ""; issueType = ""; search = ""; }
+
+  $: issueTypes = Array.from(new Set((rows?.rows ?? []).map((row) => row.issueType))).sort();
+  $: needle = search.trim().toLowerCase();
+  $: shown = (rows?.rows ?? []).filter((row) =>
+    (!severity || row.severity === severity)
+    && (!issueType || row.issueType === issueType)
+    && (!needle || [row.original, row.suggested, row.explanation, row.referenceNote, `${row.chapter}:${row.verse}`]
+      .some((text) => text.toLowerCase().includes(needle))));
+
+  function place(row: ProofreadingRow): string {
+    return row.chapter.toLowerCase() === "intro" ? "Intro" : `${row.chapter}:${row.verse}`;
+  }
+
+  function tone(name: string): string {
+    return name === "High" ? "danger" : name === "Medium" ? "warning" : "";
+  }
+</script>
+
+<div class="findings">
+  <div class="book-head">
+    <div>
+      {#if showName}<h3>{book.bookName || book.bookId.toUpperCase()}</h3>{/if}
+      <p class="muted">
+        {(book.findings ?? 0).toLocaleString()} findings{#if book.completedAt} · read {new Date(book.completedAt).toLocaleString()}{/if}{#if book.reference} · against {book.reference}{/if}{#if book.model} · {book.model}{/if}
+      </p>
+      <p class="muted">
+        The reader reported {book.reported ?? 0}; {book.unplaced ?? 0} could not be found in the text and {book.overlapping ?? 0} overlapped another, so they were not kept.
+        {#if book.hasReference === false}No reference text was available for this book.{/if}
+        {#each book.notes ?? [] as line}{" "}{line}{/each}
+      </p>
+    </div>
+    <div class="book-actions">
+      {#if rows?.files.workbook}
+        <button type="button" class="ui-btn small" on:click={() => onOpen(rows?.files.workbook)}>Open workbook</button>
+      {/if}
+      <button type="button" class="ui-btn small" disabled={exporting} on:click={onExport}>Export this book</button>
+    </div>
+  </div>
+  <div class="filters">
+    <select bind:value={severity} aria-label="Severity">
+      <option value="">Every severity</option>
+      {#each SEVERITIES as name}<option value={name}>{name}</option>{/each}
+    </select>
+    <select bind:value={issueType} aria-label="Issue type">
+      <option value="">Every issue type</option>
+      {#each issueTypes as name}<option value={name}>{name}</option>{/each}
+    </select>
+    <input type="search" bind:value={search} placeholder="Find in the findings" aria-label="Find in the findings" />
+    <span class="muted shown">{shown.length.toLocaleString()} of {(rows?.rows.length ?? 0).toLocaleString()}</span>
+  </div>
+  {#if loading}
+    <p class="empty">Loading the findings…</p>
+  {:else if !shown.length}
+    <p class="empty">{rows?.rows.length ? "No finding matches these filters." : "The run found nothing to report in this book."}</p>
+  {:else}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Where</th><th>Severity</th><th>Issue</th><th>Text and proposal</th><th>Why</th></tr></thead>
+        <tbody>
+          {#each shown as row (row.id)}
+            <tr>
+              <td class="where">{place(row)}{#if row.location && row.location !== "Verse text"}<span class="muted block">{row.location}</span>{/if}</td>
+              <td><span class="pill {tone(row.severity)}">{row.severity}</span><span class="muted block">{row.confidence}</span></td>
+              <td>{row.issueType}{#if row.decisionNeeded && row.decisionNeeded !== "No"}<span class="muted block">decision: {row.decisionNeeded}</span>{/if}</td>
+              <td class="text">
+                <span class="original">{row.original}</span>
+                {#if row.suggested}<span class="suggested"><span class="arrow" aria-hidden="true">→</span>{row.suggested}</span>{/if}
+              </td>
+              <td class="why">{row.explanation}{#if row.referenceNote}<span class="muted block">{row.referenceNote}</span>{/if}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+</div>
+
+<style>
+  /* Fills the host's column: the head and the filters keep their height and
+     the table scrolls under them. A host with no fixed height (the stacked
+     dashboard below 900px) lets the table take its own. */
+  .findings { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  h3 { margin: 0; font-size: var(--fs-md); color: var(--text); }
+  .muted { margin: 2px 0 0; color: var(--text-2); font-size: var(--fs-3xs); line-height: 1.45; }
+  .block { display: block; margin-top: 2px; }
+  .empty { margin: 24px 0; text-align: center; color: var(--text-2); font-size: var(--fs-xs); }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--border); color: var(--text-2); font-size: var(--fs-3xs); font-weight: 600; white-space: nowrap; }
+  .pill.danger { background: var(--danger-bg); color: var(--danger); }
+  .pill.warning { background: var(--warning-bg); color: var(--warning); }
+  .book-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+  .book-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+  select, input[type="search"] { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-2xs); }
+  input[type="search"] { flex: 1 1 180px; min-width: 0; }
+  .shown { margin: 0 0 0 auto; white-space: nowrap; }
+  .table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-2xs); }
+  th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-3xs); font-weight: 650; text-align: left; white-space: nowrap; }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); line-height: 1.45; }
+  tr:last-child td { border-bottom: 0; }
+  .where { white-space: nowrap; font-weight: 650; }
+  .text { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
+  .original { display: block; }
+  .suggested { display: block; margin-top: 3px; color: var(--pass); }
+  .arrow { margin-right: 5px; color: var(--text-3); }
+  .why { min-width: 220px; overflow-wrap: anywhere; }
+</style>
