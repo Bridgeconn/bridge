@@ -29771,3 +29771,46 @@ strings; CI runs it on this commit.
 
 **To say in the release notes.** A project opened by 0.28.0 cannot be opened
 by 0.27.0 again (workbench v14), so a team updates together.
+
+## 2026-12-01 — Release 0.28.0: the tagged build passed and the release is drafted
+
+**`cargo check`, after all.** It was run on the bump commit before the tag, in
+a target folder of its own (`CARGO_TARGET_DIR`), where the running app's
+`bridge-engine.exe` is not in the way: passed. So the tag was not held for
+`ci.yml`'s Rust job, as the entry above said it would be.
+
+**Run and watched.** The tag `v0.28.0` (on `e653cbc`) started `release.yml`, run
+46525335598. All four jobs passed: the frontend checks and the draft, and the
+Windows, macOS and Linux bundles. In each of the three logs the smoke test's
+own closing line was read ("Frozen sidecar smoke test passed"), with the
+proofreading toolkit's ten tool calls (Windows 11.80 s, macOS 3.90 s, Linux
+5.52 s) and the Rust tests (23 on Windows, 21 on each of the others). The draft
+"Bridge v0.28.0" holds the same seven files as 0.27.0 did: the Windows
+installer, the macOS disk image, the Linux AppImage and deb, and one checksum
+file per system.
+
+**Release notes.** Written in the form of the 0.27.0 notes and put on the
+draft in place of the generated list. They open with what a team must know
+before updating: older projects open with their work kept, and a project
+opened by 0.28.0 cannot be opened by 0.27.0 again.
+
+**Not done.** The draft is not published: Joel publishes it once the project
+head has approved. No installer was downloaded and installed. `ci.yml` on
+`main` was still working through its queue when this was written (the #530
+merge, the #531 merge and the bump commit, in that order). The tag is a
+lightweight one; `v0.27.0` was annotated. Nothing reads the difference.
+
+**For the drafted Windows installer, before publishing.** These have run in
+tests only, never in the desktop app, because the sidecars on the test machine
+were older than the commits that made them:
+
+1. A run of one book: the progress bar moves while the book is read.
+2. Cancel during a run answers within a second or two.
+3. A run of two books: when the first is done, its report opens, the book can
+   be opened and edited, and Reject works on its findings while the second is
+   still being read. Its report icon is there as soon as it is done.
+4. In that finished book, during the run: AI review is greyed out in the
+   Review panel and in the verse's right-click menu, and both say the
+   proofreading run is using the AI.
+5. One of the team's real projects, installed over 0.27.0, opens with its work
+   kept.
