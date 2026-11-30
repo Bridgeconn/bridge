@@ -507,7 +507,13 @@ dialog for that one book, and View proofreading report shows that book's finding
 in the report card (`BookProofreadingReport.svelte`; the table is
 `ProofreadingBookFindings.svelte`, shared with the report dialog). Frontend only:
 the same `proofreading.*` calls, and a book that has a report is read again only
-after a confirmation that names the cost. Merged 2026-11-25 (PR #523). **Its findings are
+after a confirmation that names the cost. A row of either report opens its verse
+in the editor, where the Review panel has a fifth tab, Proofreading
+(`ProofreadingReviewTab.svelte`): the open book's report beside the text, the
+selected verse's findings first. That tab is the same rows shown in another
+place and nothing more: no status, no decision, nothing applied, not a
+`QaFinding`, so the last item of the stop-and-ask list below stands as written.
+Merged 2026-11-25 (PR #523). **Its findings are
 not validated:** every test uses a scripted reader, the toolkit was calibrated on a
 different model, and the one real reading so far is a single short book that Joel
 judged by eye on 2026-11-25. Nobody has compared a run with the toolkit's own

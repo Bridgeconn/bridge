@@ -28845,3 +28845,82 @@ the dialog and its hint (how it sits, whether the text is easy to read at the
 hint's 320px width); the five icons in the card's head beside a long book name
 at 1366x768; the new workbook glyph, which only shows for a book whose run
 wrote a workbook.
+
+## 2026-11-30 — #528: a row of a proofreading report opens its verse, and the Review panel has a Proofreading tab
+
+Joel tested the info icon and the card head ("working fine") and asked for the
+next part on the same branch and the same issue: a row of the QA report takes
+the reviewer to its verse in the editor with the Review panel open; a row of a
+proofreading report should do the same, and the Review panel should have a
+Proofreading tab beside Greek Room, Core check, Language QA and AI review that
+shows the open book's report. Showing only the selected chapters was named as a
+later step, for its own issue; it is not in this work.
+
+**What changed (frontend only).**
+
+- A row of a proofreading report is a way to its verse, in both places it is
+  shown: the header's report dialog and the one-book report in the dashboard
+  card. A click anywhere on the row does it, and the row's reference ("1:3",
+  "Intro") is a button, which is what a keyboard reaches. A drag that selected
+  some of a row's words, to copy a proposal, is not taken as a click.
+- `App.svelte` `navigateToProofreadingRow`: the book is opened first when it is
+  another one (the existing `navigateToReportRow`), the editor goes to the
+  verse, and `showProofreadingTab()` opens the Review column on the new tab. A
+  finding in a book's introduction has no verse: it opens the top of chapter 1,
+  above which the introduction is shown. Nothing is shown when the editor did
+  not get there (a book not in the collection, a switch that was refused).
+- `ReviewPanel.svelte` has a fifth tab, **Proofreading**, last in the row
+  (`ReviewTab` gains `"proofread"`). Its body is `ProofreadingReviewTab.svelte`:
+  how many findings the book has, an info icon with the reading's details, a
+  severity filter, then two lists of cards (`ProofreadingFindingCard.svelte`;
+  the report's five-column table does not fit the column). First **On TIT 1:3**,
+  the findings on the selected verse; then **The whole book**, fifty at a time,
+  with the selected verse's own marked. A card's reference opens its verse. The
+  tab's count is the selected verse's findings.
+- The tab asks the engine itself (`proofreading.report` and
+  `proofreading.rows` for the open book) and only once it is first shown, so
+  opening a book costs nothing more, and it works in a Review panel moved to
+  its own window, where the main window's stores are not. It reads again when
+  the book changes, when it is shown again, and when a run has stopped.
+- `navigateToFinding` now lands on the verse that holds a number when the
+  chapter has it in a bridge or a lettered segment ("3" in "3-4"), through the
+  existing `resolveVerse`; before, anything but the chapter's own id fell back
+  to the first verse. A QA report row always carries the chapter's own id, so
+  nothing changes for it.
+
+**What this is not.** `CLAUDE.md` lists "letting a proofreading finding change
+anything" under stop and ask: applying one, turning one into a `QaFinding` or a
+decision, sending one to Paratext. None of that is here. The tab shows the rows
+of the report in another place. A card has one button, its reference. Nothing
+is given a status, the open count in the panel's bar does not count them, and
+the verse's marks in the text are untouched. Taken as inside what #505 decided;
+flagged here for the maintainer because the rows now sit one tab away from
+findings that do carry decisions.
+
+**Engine: nothing.** No new RPC, no schema change.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 151
+files, 1556 tests passed. New: `ProofreadingReviewTab.test.ts` (12 tests: reads
+nothing until shown, the verse's findings first, following the editor's verse
+without another read, references and the introduction, the severity filter,
+paging, the info icon, a book not proofread, a failed read and Try again, a
+re-read after a run, and the helpers) and `ReviewPanelProofreading.test.ts` (3:
+the fifth tab and its count, a report row's landing, the panel's navigation).
+Added to the dashboard's and the bar's tests: a row click and a reference click
+hand on the row's book, chapter and verse. Two older tests that listed the
+panel's four tabs now list five. `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me. `navigateToProofreadingRow` and the change in
+`navigateToFinding` are in `App.svelte`, which has no test that drives them:
+they are believed right from reading, not watched.
+
+**Not verified, for Joel in the desktop app at 1366x768.** A row click in the
+card and in the dialog landing on the right verse with the Review panel on the
+Proofreading tab, for the open book and for another book of the project; an
+introduction's finding; five tabs in the Review column at its narrow widths
+(they shorten with an ellipsis, as the four did); the cards in that column; the
+tab in a Review panel moved to its own window; a verse inside a bridge.
+
+**For later, its own issue (Joel).** Showing the report for the selected
+chapters only.

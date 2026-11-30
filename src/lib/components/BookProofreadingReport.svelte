@@ -26,6 +26,8 @@
   export let disabled = false;
   /** Proofread this book: the dashboard opens the one-book dialog. */
   export let onProofread: () => void = () => {};
+  /** A row opens its verse in the editor (book, chapter, verse as the row has them). */
+  export let onNavigate: (book: string, chapter: string, verse: string) => void = () => {};
   /** The toolkit's workbook for this book, when the shown report has one. Bound
    *  by the dashboard: the card's head carries this report's buttons (Open
    *  workbook, Export this book), and they call exportBook and openWorkbook. */
@@ -161,7 +163,8 @@
           <div class="tile {tone(severity)}"><span class="value">{(recorded.bySeverity?.[severity] ?? 0).toLocaleString()}</span><span class="label">{severity}</span></div>
         {/each}
       </div>
-      <ProofreadingBookFindings book={recorded} {rows} loading={rowsLoading} head={false} />
+      <ProofreadingBookFindings book={recorded} {rows} loading={rowsLoading} head={false}
+        onNavigate={(row) => onNavigate(row.book || id, row.chapter, row.verse)} />
       {#if $proofreadingRecord?.note}<p class="foot">{$proofreadingRecord.note}</p>{/if}
     {:else if awaiting}
       <p class="empty">Loading the findings…</p>

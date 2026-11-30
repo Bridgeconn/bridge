@@ -227,7 +227,8 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     const head = card.querySelector(".card-head") as HTMLElement;
     expect(within(head).getByRole("button", { name: "Export this book" })).toBeEnabled();
     expect(within(head).getByRole("button", { name: "Proofread again" })).toBeEnabled();
-    expect(card.querySelector(".card-body")?.querySelector("button")).toBeNull();
+    const body = card.querySelector(".card-body") as HTMLElement;
+    expect(within(body).queryByRole("button", { name: /Export|workbook|About/ })).toBeNull();
     // The card body is not the progress meter's ".fill" bar: that name gave it the bar's colour.
     expect(card.querySelector(".card-body")?.classList.contains("fill")).toBe(false);
     expect(within(card).getByText("3 of 3")).toBeInTheDocument();
@@ -248,6 +249,29 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     // Viewing never starts a reading and never opens the book.
     expect(api.proofreadingStart).not.toHaveBeenCalled();
     expect(onPreviewBook).not.toHaveBeenCalled();
+  });
+
+  // Joel, 2026-11-30: as a row of the QA report opens its verse, so does a
+  // row of the proofreading report; App then shows the Review panel's
+  // Proofreading tab. The dashboard hands on the row's own book, chapter and
+  // verse: where an introduction opens is decided on the editor's side.
+  it("opens a finding's verse from a row of the one-book report: a click on the row, or its reference", async () => {
+    api.proofreadingReport.mockResolvedValue(record(READ));
+    const onNavigateToProofreading = vi.fn();
+    mount({ onNavigateToProofreading });
+    await fireEvent.click(await within(row("RUT")).findByRole("button", { name: "View proofreading report" }));
+    const card = screen.getByRole("main", { name: "Proofreading report" });
+    // Anywhere on the row.
+    await fireEvent.click(await within(card).findByText("ആദ്യം"));
+    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "1", "1");
+    // The reference is the button a keyboard reaches.
+    await fireEvent.click(within(card).getByRole("button", { name: "1:2" }));
+    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "1", "2");
+    await fireEvent.click(within(card).getByRole("button", { name: "Intro" }));
+    expect(onNavigateToProofreading).toHaveBeenLastCalledWith("RUT", "Intro", "");
+    expect(onNavigateToProofreading).toHaveBeenCalledTimes(3);
+    // Reading the report still starts nothing.
+    expect(api.proofreadingStart).not.toHaveBeenCalled();
   });
 
   it("goes back to the QA report from the row's View QA report", async () => {

@@ -333,6 +333,32 @@ describe("ProofreadingPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  // #528: a row of the report opens its verse in the editor when the host
+  // gives a way there (the dashboard does); without one a row is only read.
+  it("opens a finding's verse from a row of the report, naming the row's book", async () => {
+    api.proofreadingStatus.mockResolvedValue(snapshot({ books: [book("rut", { state: "done", findings: 3 }), book("mat")] }));
+    api.proofreadingReport.mockResolvedValue(REPORT);
+    const onNavigate = vi.fn();
+    const first = render(ProofreadingPanel, { props: { bookCount: 2, projectName: "IRV", onNavigate } });
+    await fireEvent.click(await screen.findByRole("button", { name: "Proofreading report" }));
+    const dialog = await screen.findByRole("dialog", { name: "Proofreading report · IRV" });
+    await fireEvent.click(await within(dialog).findByText("ആദ്യം"));
+    expect(onNavigate).toHaveBeenLastCalledWith("RUT", "1", "1");
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Intro" }));
+    expect(onNavigate).toHaveBeenLastCalledWith("RUT", "Intro", "");
+    // The row's buttons that are not its reference stay what they are.
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(onNavigate).toHaveBeenCalledTimes(2);
+    first.unmount();
+    stopProofreading();
+
+    render(ProofreadingPanel, { props: { bookCount: 2, projectName: "IRV" } });
+    await fireEvent.click(await screen.findByRole("button", { name: "Proofreading report" }));
+    const plain = await screen.findByRole("dialog", { name: "Proofreading report · IRV" });
+    expect(await within(plain).findByText("ആദ്യം")).toBeInTheDocument();
+    expect(within(plain).queryByRole("button", { name: "1:1" })).toBeNull();
+  });
+
   it("shows nothing it cannot vouch for when the re-read after a new reference fails", async () => {
     // The reference was changed in the engine, then the re-read failed: the
     // old reference must not stay on screen with Start enabled.

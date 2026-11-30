@@ -70,6 +70,10 @@
    *  kept for the session stays), so the card is back to its first state. */
   export let onCloseReport: () => void = () => {};
   export let onNavigateToFinding: (chapter: string, verse: string) => void = () => {};
+  /** #528: a row of a proofreading report (the header's dialog or the one-book
+   *  report in the card) opens its verse in the editor, on the Review panel's
+   *  Proofreading tab. The book is named: the dialog lists every book. */
+  export let onNavigateToProofreading: (book: string, chapter: string, verse: string) => void = () => {};
   /** The row's Run QA: the whole book as one check job, then its report.
    *  Disabled while any job (chapter, book or collection) runs or a book is
    *  being opened. `qaRunningPath` is the book whose job this dashboard
@@ -449,7 +453,7 @@
     {#if hasBooks}
       <div class="qa-bar"><CollectionQaPanel bookCount={books.length} checkRunning={qaBusy} /></div>
       <!-- #505: the proofreading run, its own bar straight under Collection QA. -->
-      <div class="qa-bar"><ProofreadingPanel {projectName} bookCount={books.length} checkRunning={qaBusy} /></div>
+      <div class="qa-bar"><ProofreadingPanel {projectName} bookCount={books.length} checkRunning={qaBusy} onNavigate={onNavigateToProofreading} /></div>
     {/if}
   </header>
 
@@ -662,7 +666,7 @@
         {#key proofViewId}
           <BookProofreadingReport bind:this={proofCard} bind:workbook={proofWorkbook} bookId={proofViewId}
             bookName={bookLabel(proofBook)} {projectName} error={proofError}
-            disabled={busy} onProofread={() => askProofread(proofBook, false)} />
+            disabled={busy} onProofread={() => askProofread(proofBook, false)} onNavigate={onNavigateToProofreading} />
         {/key}
       {:else if job && jobEnded}
         <div class="report-state">

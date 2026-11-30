@@ -28,6 +28,7 @@
   import { aiReviewRequest, aiJobActive, aiWindowLabel } from "../aiReviewUi";
   import { setSidePanel } from "../editorPrefs";
   import type { ReviewTab } from "../verseIssues";
+  import ProofreadingReviewTab from "./ProofreadingReviewTab.svelte";
   import type { AiCheckReview, AiExplainResult, AiQaIssue, AIReviewJobSnapshot, FindingStatus, NativeCheckListResponse, QaFinding } from "../types/finding";
 
   // #511: in a separate Review window the stores are that window's own copies.
@@ -66,6 +67,11 @@
   // switch; `active` tells it when the paged list is on screen. The tab is
   // always there: showing or hiding the Review panel is the only toggle.
   let lqaCount = 0;
+  // -- Proofreading (#528) -------------------------------------------------------
+  // The open book's proofreading report, read-only: the rows of a report, as
+  // on the dashboard, beside the text. Mounted with its tab hidden so the
+  // count stays, but it reads nothing until the tab is first shown.
+  let proofCount = 0;
   /** Opens a verse anywhere in the book (an occurrence, a listed finding). */
   export let onNavigate: (book: string, chapter: string, verse: string) => void = () => {};
 
@@ -703,6 +709,13 @@
           type="button" role="tab" aria-selected={activeTab === "ai"} title="AI review"
           class:active={activeTab === "ai"} on:click={() => (activeTab = "ai")}
         ><span class="tab-label">AI review</span></button>
+        <button
+          type="button" role="tab" aria-selected={activeTab === "proofread"} title="Proofreading"
+          class:active={activeTab === "proofread"} on:click={() => (activeTab = "proofread")}
+        >
+          <span class="tab-label">Proofreading</span>
+          {#if proofCount > 0}<span class="tab-count">{proofCount}</span>{/if}
+        </button>
       </div>
 
       <div class="tab-content">
@@ -889,6 +902,14 @@
               <LanguageQaPanel projectPath={$project.path} {onNavigate} active={activeTab === "lqa"} bind:verseCount={lqaCount} />
             {/key}
           </div>
+        </div>
+      {/if}
+      {#if $project}
+        <div class="tab-panel" role="tabpanel" data-tab="proofread" hidden={activeTab !== "proofread"}>
+          {#key $project.path}
+            <ProofreadingReviewTab bookId={$project.bookId ?? ""} chapter={$currentChapter} verse={$selectedVerse ?? ""}
+              active={activeTab === "proofread"} {onNavigate} bind:verseCount={proofCount} />
+          {/key}
         </div>
       {/if}
       {#if activeTab === "ai"}

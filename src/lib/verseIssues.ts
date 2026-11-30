@@ -2,7 +2,7 @@ import type { QaFinding, Severity } from "./types/finding";
 import type { LanguageQaFinding } from "./types/languageQa";
 
 /** The Review panel's tabs (ReviewPanel.svelte); "ai" is never a landing here. */
-export type ReviewTab = "greekroom" | "tntw" | "lqa" | "ai";
+export type ReviewTab = "greekroom" | "tntw" | "lqa" | "ai" | "proofread";
 
 /**
  * The three real Greek Room engines (each adapter's own engine_name). Every

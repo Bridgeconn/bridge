@@ -89,6 +89,7 @@
   import { showLanguageQaTab } from "./lib/languageQaPanelUi";
   import { collectionQa, collectionQaRunning, stopCollectionQa } from "./lib/collectionQa";
   import { proofreadingRunning, stopProofreading } from "./lib/proofreading";
+  import { proofreadingTarget, showProofreadingTab } from "./lib/proofreadingPanelUi";
   import { selectedCollectionChecks } from "./lib/checkSelection";
   import { estimateReportSeconds, recordReportBuild } from "./lib/reportEstimate";
   import { bindCollectionStrip, cancelStripJob } from "./lib/collectionStrip";
@@ -1108,6 +1109,19 @@
     if (!activeJobId) dashboardQaPath = "";
   }
 
+  /** A row of a proofreading report (#528), from the header's report dialog
+   *  or the one-book report in the card: its verse in the editor, the book
+   *  opened first when it is another one, and the Review panel on its
+   *  Proofreading tab, which lists that verse's findings first. Nothing is
+   *  shown when the editor did not get there (a book that is not in the
+   *  collection, a switch that was refused). */
+  async function navigateToProofreadingRow(bookId: string, chapter: string, verse: string): Promise<void> {
+    const target = proofreadingTarget({ chapter, verse });
+    await navigateToReportRow(bookId, target.chapter, target.verse);
+    if (!$project || $project.bookId.toLowerCase() !== bookId.toLowerCase() || showingDashboard) return;
+    showProofreadingTab();
+  }
+
   /** The path of the book whose report the dashboard shows, which may not
    *  be the engine's open book. */
   function shownReportPath(): string {
@@ -1536,6 +1550,14 @@
     showingAlignmentReview = false;
     showingReport = false;
     await activateChapter(chapter, verse);
+    // #528: a report can name a verse by its number where the chapter holds it
+    // in a bridge or a lettered segment ("3" in "3-4"). activateChapter takes
+    // only the chapter's own id and falls back to the first verse; land on the
+    // verse that holds the number instead. An id the chapter has is untouched.
+    if (verse && $currentChapter === chapter && $selectedVerse !== verse) {
+      const id = resolveVerse(verse, $chapterVerseNums[chapter] ?? []);
+      if (id && id !== $selectedVerse) selectedVerse.set(id);
+    }
   }
 
   async function cancelChecks(): Promise<void> {
@@ -1855,6 +1877,7 @@
       openingDetail={dashboardOpeningPath ? openingDetail : ""}
       onCancelQa={() => void cancelDashboardQa()}
       onNavigateToFinding={(chapter, verse) => void navigateFromDashboardReport(chapter, verse)}
+      onNavigateToProofreading={(book, chapter, verse) => void navigateToProofreadingRow(book, chapter, verse)}
       myUserId={$localUserId}
       canAssign={localUserRole === "project_admin"}
       onAssign={(path) => void openAssignments(path)}

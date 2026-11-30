@@ -27,6 +27,8 @@
    *  book's job, a book being opened): the dialog still opens, but Start is
    *  disabled. */
   export let checkRunning = false;
+  /** #528: a row of the report opens its verse in the editor. */
+  export let onNavigate: ((book: string, chapter: string, verse: string) => void) | null = null;
 
   let error = "";
   let busy = false;
@@ -138,7 +140,7 @@
     <ProofreadingStartDialog {checkRunning} onStart={start} onClose={() => (startOpen = false)} />
   {/if}
   {#if reportOpen}
-    <ProofreadingReportDialog {projectName} onClose={() => (reportOpen = false)} />
+    <ProofreadingReportDialog {projectName} {onNavigate} onClose={() => (reportOpen = false)} />
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if snapshot?.error && !active}

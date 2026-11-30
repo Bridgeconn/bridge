@@ -6,10 +6,13 @@
    *  asks for none here. What the run recorded for the book (when, against
    *  what, what was not kept) is behind the info icon, not a paragraph. Pure
    *  display: the host fetches the rows and does the export and the opening
-   *  of a file. Reading only, as the report is. */
+   *  of a file. Reading only, as the report is. With `onNavigate` a row is
+   *  a way to its verse in the editor: a click anywhere on it, or its
+   *  reference, which is the button a keyboard reaches. */
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { proofreadingRunDetails } from "../proofreading";
+  import { proofreadingPlace as place, severityTone as tone } from "../proofreadingPanelUi";
   import type { ProofreadingReportBook, ProofreadingRow, ProofreadingRows } from "../types/proofreading";
 
   export let book: ProofreadingReportBook;
@@ -20,6 +23,8 @@
   export let head = true;
   export let onExport: () => void = () => {};
   export let onOpen: (path: string | undefined) => void = () => {};
+  /** Open a finding's verse in the editor; without it the rows are only read. */
+  export let onNavigate: ((row: ProofreadingRow) => void) | null = null;
 
   const SEVERITIES = ["High", "Medium", "Low"] as const;
 
@@ -39,12 +44,13 @@
     && (!needle || [row.original, row.suggested, row.explanation, row.referenceNote, `${row.chapter}:${row.verse}`]
       .some((text) => text.toLowerCase().includes(needle))));
 
-  function place(row: ProofreadingRow): string {
-    return row.chapter.toLowerCase() === "intro" ? "Intro" : `${row.chapter}:${row.verse}`;
-  }
-
-  function tone(name: string): string {
-    return name === "High" ? "danger" : name === "Medium" ? "warning" : "";
+  function openRow(event: MouseEvent, row: ProofreadingRow): void {
+    if (!onNavigate) return;
+    // A drag that selected some of the row's words (to copy a proposal) ends
+    // in a click on the row too: that is not a wish to leave the report.
+    const onButton = event.target instanceof Element && event.target.closest("button") !== null;
+    if (!onButton && window.getSelection()?.toString()) return;
+    onNavigate(row);
   }
 </script>
 
@@ -85,8 +91,11 @@
         <thead><tr><th>Where</th><th>Severity</th><th>Issue</th><th>Text and proposal</th><th>Why</th></tr></thead>
         <tbody>
           {#each shown as row (row.id)}
-            <tr>
-              <td class="where">{place(row)}{#if row.location && row.location !== "Verse text"}<span class="muted block">{row.location}</span>{/if}</td>
+            <!-- The reference is the row's button: its click, and Enter on it,
+                 arrive here too, so the row needs no key handler of its own. -->
+            <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+            <tr class:link={Boolean(onNavigate)} on:click={(event) => openRow(event, row)}>
+              <td class="where">{#if onNavigate}<button type="button" class="open" use:tooltip={`Open ${place(row)} in the editor`}>{place(row)}</button>{:else}{place(row)}{/if}{#if row.location && row.location !== "Verse text"}<span class="muted block">{row.location}</span>{/if}</td>
               <td><span class="pill {tone(row.severity)}">{row.severity}</span><span class="muted block">{row.confidence}</span></td>
               <td>{row.issueType}{#if row.decisionNeeded && row.decisionNeeded !== "No"}<span class="muted block">decision: {row.decisionNeeded}</span>{/if}</td>
               <td class="text">
@@ -131,6 +140,11 @@
   td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); line-height: 1.45; }
   tr:last-child td { border-bottom: 0; }
   .where { white-space: nowrap; font-weight: 650; }
+  tr.link { cursor: pointer; }
+  tr.link:hover td { background: var(--surface-2); }
+  .open { padding: 1px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+  .open:hover { background: var(--accent-bg); }
+  .open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .text { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
   .original { display: block; }
   .suggested { display: block; margin-top: 3px; color: var(--pass); }
