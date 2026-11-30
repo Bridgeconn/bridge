@@ -17,7 +17,7 @@ def _row(chapter: str, verse: str, original: str) -> dict[str, str]:
 
 def test_rows_are_kept_in_reading_order_and_a_new_run_replaces_them(tmp_path):
     project = TranslationCoreProject(write_book(tmp_path / "rut", "rut", RUTH))
-    assert project.workbench.schema_version() == 13
+    assert project.workbench.schema_version() == 14  # v13 added this table; #528 added v14 above it
     assert project.load_proofreading_results() == []
     project.save_proofreading_results({
         "2": [_row("2", "1", "later")], "intro": [_row("Intro", "", "first")],

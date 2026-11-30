@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { get } from "svelte/store";
 
-const api = vi.hoisted(() => ({ proofreadingReport: vi.fn(), proofreadingRows: vi.fn() }));
+const api = vi.hoisted(() => ({ proofreadingReport: vi.fn(), proofreadingRows: vi.fn(), proofreadingDecide: vi.fn() }));
 const reveal = vi.hoisted(() => ({ revealProofreadingText: vi.fn(), clearProofreadingHighlight: vi.fn() }));
 
 vi.mock("../../api/bridgeClient", () => ({ bridge: api }));
@@ -102,12 +102,15 @@ describe("ProofreadingReviewTab", () => {
     const order = [...head.querySelectorAll(".summary, .filter-select, .scope")].map((el) => el.className.split(" ")[0]);
     expect(order).toEqual(["summary", "filter-select", "filter-select", "ui-icon-btn"]);
     // No closing line under the list. Accept is offered only where there is
-    // a proposal for a verse's own words; there is no Ignore or Reject.
+    // a proposal for a verse's own words; Reject on every finding. Nothing
+    // applies a finding in one click, and nothing is rejected yet.
     expect(screen.queryByText(/No Scripture was changed/)).toBeNull();
     expect(within(chapterList()).getAllByRole("button", { name: "Accept" })).toHaveLength(1);
     expect(within(within(chapterList()).getByText("original a").closest("article") as HTMLElement)
       .getByRole("button", { name: "Accept" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /apply|ignore|reject/i })).toBeNull();
+    expect(within(chapterList()).getAllByRole("button", { name: "Reject" })).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /apply/i })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Rejected proofreading findings" })).toBeNull();
   });
 
   it("follows the editor's chapter and verse without reading the book again", async () => {
@@ -251,6 +254,80 @@ describe("ProofreadingReviewTab", () => {
       mount({ verse: "1", canEdit: false });
       await ready();
       expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    });
+  });
+
+  // Joel, 2026-11-30: Reject sets a finding aside. It leaves the lists and
+  // the counts and is kept in a Rejected list, from which it can be restored.
+  describe("Reject", () => {
+    const rejectedList = () => screen.getByRole("region", { name: "Rejected proofreading findings" });
+    const cardIn = (list: HTMLElement, id: string) => within(list).getByText(`original ${id}`).closest("article") as HTMLElement;
+    const answer = (rejected: string[]) => ({ bookId: "tit", findingId: "", decision: "rejected", rejected });
+
+    it("moves a finding out of the list and the count into the Rejected list, and restores it", async () => {
+      api.proofreadingDecide.mockResolvedValueOnce(answer(["b"])).mockResolvedValueOnce(answer([]));
+      mount();
+      await ready();
+      expect(screen.getByText("3 findings in chapter 1")).toBeInTheDocument();
+      await fireEvent.click(within(cardIn(chapterList(), "b")).getByRole("button", { name: "Reject" }));
+      await waitFor(() => expect(api.proofreadingDecide).toHaveBeenCalledWith("b", "rejected"));
+      await waitFor(() => expect(screen.getByText("2 findings in chapter 1")).toBeInTheDocument());
+      expect(cards(chapterList())).toEqual(["original intro", "original a"]);
+
+      // Folded at the foot until asked for, with its count.
+      const toggle = within(rejectedList()).getByRole("button", { name: /^Rejected 1/ });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(within(rejectedList()).queryByRole("article")).toBeNull();
+      await fireEvent.click(toggle);
+      const card = cardIn(rejectedList(), "b");
+      expect(within(card).getByText("Rejected")).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: /Accept|Reject/ })).toBeNull();
+
+      await fireEvent.click(within(card).getByRole("button", { name: "Restore" }));
+      await waitFor(() => expect(api.proofreadingDecide).toHaveBeenLastCalledWith("b", "restored"));
+      await waitFor(() => expect(screen.getByText("3 findings in chapter 1")).toBeInTheDocument());
+      expect(cards(chapterList())).toEqual(["original intro", "original a", "original b"]);
+      expect(screen.queryByRole("region", { name: "Rejected proofreading findings" })).toBeNull();
+    });
+
+    it("shows the findings rejected earlier as rejected when the report is read, in every scope and count", async () => {
+      api.proofreadingRows.mockResolvedValue({ bookId: "tit", files: {}, rows: ROWS, rejected: ["a", "d"] });
+      mount({ verse: "1" });
+      await ready();
+      expect(screen.getByText("2 findings in chapter 1")).toBeInTheDocument();
+      expect(cards(chapterList())).toEqual(["original intro", "original b"]);
+      expect(within(rejectedList()).getByRole("button", { name: /^Rejected 1 in chapter 1/ })).toBeInTheDocument();
+      // The dropdown's numbers are of what is open.
+      await fireEvent.click(screen.getByRole("button", { name: /^Severity: Every severity/ }));
+      expect(screen.getByRole("option", { name: /^High/ })).toHaveTextContent(/High\s*0/);
+      await fireEvent.click(screen.getByRole("option", { name: /^Every severity/ }));
+      await fireEvent.click(showAll());
+      expect(screen.getByText("3 findings in the whole book")).toBeInTheDocument();
+      expect(cards(bookList())).toEqual(["original intro", "original b", "original c"]);
+      expect(within(verseList()).getByText("Nothing was found on this verse.")).toBeInTheDocument();
+      expect(within(rejectedList()).getByRole("button", { name: /^Rejected 2 in the whole book/ })).toBeInTheDocument();
+    });
+
+    it("says so on the card when the engine refuses, and leaves the finding where it was", async () => {
+      api.proofreadingDecide.mockRejectedValue(new Error("Your role cannot change the text, alignments or decisions."));
+      mount();
+      await ready();
+      await fireEvent.click(within(cardIn(chapterList(), "b")).getByRole("button", { name: "Reject" }));
+      expect(await within(cardIn(chapterList(), "b")).findByRole("status")).toHaveTextContent(
+        "Not rejected: Your role cannot change the text, alignments or decisions.");
+      expect(screen.getByText("3 findings in chapter 1")).toBeInTheDocument();
+    });
+
+    it("is not offered while a run holds the app, or in a Review panel moved to its own window", async () => {
+      checkingProgress.set({ running: true, percent: 0, label: "", jobId: "", state: "running", error: "", scope: "chapter" } as never);
+      const first = mount();
+      await ready();
+      for (const button of screen.getAllByRole("button", { name: "Reject" })) expect(button).toBeDisabled();
+      first.unmount();
+      checkingProgress.set({ running: false, percent: 0, label: "", jobId: "", state: "idle", error: "", scope: "chapter" } as never);
+      mount({ canEdit: false });
+      await ready();
+      expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
     });
   });
 

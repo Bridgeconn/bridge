@@ -600,6 +600,8 @@ class Methods:
     PROOFREADING_REPORT = "proofreading.report"
     PROOFREADING_ROWS = "proofreading.rows"
     PROOFREADING_EXPORT = "proofreading.export"
+    # #528: a reviewer's Reject on one finding of the open book, or its Restore.
+    PROOFREADING_DECIDE = "proofreading.decide"
     LANGUAGE_QA_STATUS = "languageQa.status"
     LANGUAGE_QA_PAUSE = "languageQa.pause"
     LANGUAGE_QA_INLINE = "languageQa.inline"
@@ -10510,6 +10512,9 @@ class BridgeEngine:
             if m == Methods.PROOFREADING_EXPORT:
                 return EngineResponse.ok(request.id, result=self._proofreading.export(
                     str(p.get("outputPath", "")), str(p.get("format", "csv")), p.get("books")))
+            if m == Methods.PROOFREADING_DECIDE:
+                return EngineResponse.ok(request.id, result=self._proofreading.decide(
+                    p.get("findingId"), p.get("decision")))
             if m == Methods.CHECKS_START:
                 if self._collection_jobs.active():
                     raise CheckJobConflict("A collection QA run is in progress; wait for it or cancel it.")

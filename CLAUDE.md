@@ -324,7 +324,7 @@ A raw Scripture import becomes a translationCore-compatible book project:
                                                 dialog (2026-10-08). An indic-qa rule may be switched back
                                                 on there; inline never.
 <project>/.apps/translationCoreAI/bridge-workbench.sqlite3
-                                                schema v13. Every Bridge-private store lives here:
+                                                schema v14. Every Bridge-private store lives here:
                                                 the human-owned ones (#76), the derived ones
                                                 (#77) -- progress rollup, check-finding snapshots,
                                                 check cache, triage verdicts, metrics, backups index --
@@ -367,7 +367,11 @@ A raw Scripture import becomes a translationCore-compatible book project:
                                                 Bridge's AI as reader), the introduction's rows
                                                 under chapter "intro". A run rewrites every chapter
                                                 of the book. Device-local and derived: rows in a
-                                                report, never a `QaFinding`, never a decision.
+                                                report, never a `QaFinding`, never a decision,
+                                                and a reviewer's Reject on one of them (v14, #528,
+                                                2026-11-30): `proofreading_decisions`, one row per
+                                                finding id, "rejected" or "restored". Human-owned
+                                                (a run never touches it) and device-local for now.
 <project>/.apps/translationCoreAI/backups/      the backup files themselves, indexed by the DB
 %LOCALAPPDATA%\Bridge\data\workspace.sqlite3    app-level, schema v5 (#77, #236, #238, #240): users
                                                 with their role and the chosen one, devices, the
@@ -519,9 +523,13 @@ no stored status and no decision. **Accept** on a card (Joel for the team,
 proposal in place of the quoted words, selected (`proofreadingAccept.ts`): the
 reviewer changes it if they wish and saves there, through `verse.edit`, or
 cancels. Nothing is written by the tab, and whether a proposal was taken is read
-off the verse's text, never stored. Ignore, with a kept list of rejected
-findings, was asked for too and is not built: it needs a decision store, which
-is a schema bump (#528).
+off the verse's text, never stored. **Reject** (same decision, same day) sets a
+finding aside: `proofreading.decide` keeps "rejected" or "restored" for the open
+book's finding in `proofreading_decisions` (workbench v14, this computer only).
+A rejected finding leaves the tab's lists and counts for a Rejected list at
+their foot, from which Restore brings it back; in the report table and the
+export it stays a row, marked. Its id is the same in every run, so the next
+reading does not undo it. Reject writes no Scripture.
 Merged 2026-11-25 (PR #523). **Its findings are
 not validated:** every test uses a scripted reader, the toolkit was calibrated on a
 different model, and the one real reading so far is a single short book that Joel
@@ -600,7 +608,7 @@ translation team that database *is* months of work, and no reset is available.
 
 This same discipline now has two more, independent ladders. `bridge-workbench.sqlite3`
 (`WorkbenchRepository`, `engine/tc_ai_bridge/workbench_repository.py`,
-`WORKBENCH_SCHEMA_VERSION`, currently v13 — v2 added `change_log.columns_json` for
+`WORKBENCH_SCHEMA_VERSION`, currently v14 — v2 added `change_log.columns_json` for
 sync and rebuilt the immutability trigger; v3 added `alignment_cross_verse_links`,
 #117; v4 added `language_qa_cache`, #169; v5 rebuilt `human_decisions` to admit the `housestyle` kind, #169;
 v6 added `language_qa_batches`, `language_qa_learned_fixes` and `language_qa_flags`, indic-qa editor
@@ -613,7 +621,8 @@ per-project roles, #279; v11 added `paratext_links` (synced) and `paratext_outbo
 `paratext_review_decisions` (synced) and `paratext_review_state` (device-local)
 for the Paratext QA review queue, #432/#433, 2026-11-02; v13 added
 `proofreading_results` (device-local, derived) for the proofreading run's findings,
-#505, 2026-11-25) and `workspace.sqlite3`
+#505, 2026-11-25; v14 added `proofreading_decisions` (device-local, human-owned) for a
+reviewer's Reject on a proofreading finding, #528, 2026-11-30) and `workspace.sqlite3`
 (`WorkspaceRepository`, `engine/tc_ai_bridge/workspace_repository.py`,
 `WORKSPACE_SCHEMA_VERSION`, currently v5 — v1 is exactly the unversioned
 devices/users the first cut created, kept as `IF NOT EXISTS` so an existing
@@ -986,10 +995,14 @@ raise it as a question in the issue rather than deciding it in a commit:
   the verse editor with the proposal put in place of the quoted words, and the
   reviewer saves it there or cancels. That adds no writer and no path around
   the editor: it is the reviewer's typed save with the first keystrokes done
-  for them. Everything past that is still a question: a write without the
-  reviewer's save, more than one finding at a time, a finding outside a
-  verse's own words (a heading, a footnote, the introduction), and any stored
-  decision on a finding, a rejected list included
+  for them. **Reject** was decided with it: a finding is set aside, or
+  restored, in `proofreading_decisions` on this computer, and nothing else
+  about it changes. Everything past that is still a question: a write without
+  the reviewer's save, more than one finding at a time, a finding outside a
+  verse's own words (a heading, a footnote, the introduction), any other
+  stored decision on a finding (an acceptance, a note, a status), syncing the
+  rejections to the hub, and letting a rejection change what a run sends or
+  what a report counts
 
 ---
 

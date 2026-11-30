@@ -37,6 +37,9 @@
   let shownFor = "";
   $: if (book.bookId !== shownFor) { shownFor = book.bookId; severity = ""; issueType = ""; search = ""; }
 
+  // #528: the findings a reviewer rejected (in the Review panel's tab). They
+  // stay rows of the report: quieter, and named as rejected.
+  $: rejected = new Set(rows?.rejected ?? []);
   $: issueTypes = Array.from(new Set((rows?.rows ?? []).map((row) => row.issueType))).sort();
   $: severityOptions = SEVERITIES.map((name) => ({
     value: name as string, tone: tone(name), count: (rows?.rows ?? []).filter((row) => row.severity === name).length,
@@ -93,9 +96,9 @@
             <!-- The reference is the row's button: its click, and Enter on it,
                  arrive here too, so the row needs no key handler of its own. -->
             <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
-            <tr class:link={Boolean(onNavigate)} on:click={(event) => openRow(event, row)}>
+            <tr class:link={Boolean(onNavigate)} class:rejected={rejected.has(row.id)} on:click={(event) => openRow(event, row)}>
               <td class="where">{#if onNavigate}<button type="button" class="open" use:tooltip={`Open ${place(row)} in the editor`}>{place(row)}</button>{:else}{place(row)}{/if}{#if row.location && row.location !== "Verse text"}<span class="muted block">{row.location}</span>{/if}</td>
-              <td><span class="pill {tone(row.severity)}">{row.severity}</span><span class="muted block">{row.confidence}</span></td>
+              <td><span class="pill {tone(row.severity)}">{row.severity}</span><span class="muted block">{row.confidence}</span>{#if rejected.has(row.id)}<span class="pill set-aside">Rejected</span>{/if}</td>
               <td>{row.issueType}{#if row.decisionNeeded && row.decisionNeeded !== "No"}<span class="muted block">decision: {row.decisionNeeded}</span>{/if}</td>
               <td class="text">
                 <span class="original">{row.original}</span>
@@ -147,6 +150,9 @@
   tbody tr:hover td { background: var(--accent-bg); }
   tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   tr.link { cursor: pointer; }
+  tr.rejected td { color: var(--text-3); }
+  tr.rejected .suggested { color: var(--text-3); }
+  .pill.set-aside { display: block; width: max-content; margin-top: 4px; }
   .open { padding: 1px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
   .open:hover { background: var(--accent-bg); }
   .open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

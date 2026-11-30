@@ -170,4 +170,19 @@ export interface ProofreadingRows {
   rows: ProofreadingRow[];
   /** The toolkit's files for this book: workbook, csv. */
   files: Record<string, string>;
+  /** #528: the ids of the findings a reviewer has rejected and not restored.
+   *  They are still rows of the report; this says they were set aside.
+   *  Absent from an engine older than workbench v14. */
+  rejected?: string[];
+}
+
+/** #528: what a reviewer can say of a finding. "restored" takes a rejection back. */
+export type ProofreadingDecision = "rejected" | "restored";
+
+export interface ProofreadingDecisionResult {
+  bookId: string;
+  findingId: string;
+  decision: ProofreadingDecision;
+  /** Every rejected finding of the book after this decision. */
+  rejected: string[];
 }

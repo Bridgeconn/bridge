@@ -2015,3 +2015,70 @@ any bulk or one-click form; recording acceptances.
 **Revisit when:** the maintainer is back; when the findings have been compared
 with the toolkit's own on a real book; and before any of the "not decided"
 items is built.
+
+## 2026-11-30 — Reject on a proofreading finding is kept, on one computer (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team, the same day as the Accept entry above and
+on the same authority. He was asked three things and answered: yes to the
+schema change, on this branch, and "go with one computer now then we plan later
+if needed".
+
+**Decision.** A reviewer can set a proofreading finding aside (Reject) and
+bring it back (Restore), from the Review panel's Proofreading tab. The decision
+is kept in the book's workbench in a new table, `proofreading_decisions`
+(workbench schema v13 to v14), one row per finding, on this computer only.
+
+**What a rejection is.** A reviewer's note that a finding is not wanted. The
+finding is still a row of the report: in the report table and in the export it
+stays, marked "Rejected"; in the Review tab it leaves the lists and the counts
+for a Rejected list at their foot. It is keyed by the finding's id, which was
+made the same across runs for this (`proofreading.finding_id`), so reading the
+book again does not bring a rejected finding back as new. Restore is kept as a
+decision ("restored"), not as a deleted row, and every change is a change_log
+event, so the history says the finding was once set aside.
+
+**Why a table and not something lighter.** The findings table is rewritten by
+every run, so a flag on a row would be lost at the next reading. Browser
+storage would have held it, but a reviewer's decisions are human-owned records
+and those live in the workbench (`docs/TEAM_ARCHITECTURE.md` section 3), where
+they are backed up with the project and can be synced later without being
+moved.
+
+**Why one computer.** Joel's call, to start small. It also matches what a
+rejection is about: the findings themselves are device-local, tied to the text
+as it stood on the computer that read it. Sharing rejections without sharing
+findings would hand another computer decisions about rows it may not have.
+
+**Rules out:**
+- Any write to Scripture, alignment, a check finding or a check's decision.
+- A rejection changing what the next run sends to the AI, or what the run
+  records: the reader is not told what was rejected.
+- Deleting a finding. Reject hides it from the working list and nothing more.
+- Rejecting from the dashboard's report or the report dialog: those show the
+  mark and do not change it. Rejecting a finding of a book that is not the one
+  open: the open book's workbench is the one open for writing.
+- Any other stored decision on a finding: an acceptance, a note, a status.
+
+**Costs, known when this was taken:**
+- **A project opened with this build cannot be opened again with 0.27.0.** The
+  workbench becomes v14, and an older build refuses a database newer than it
+  understands, as designed. The change is additive (one new table, nothing
+  else touched), a backup of the database is written before the upgrade
+  (`backups/pre-workbench-v14-*`), and a test builds a v13 database, upgrades
+  it and compares every earlier row. It is still a one-way step on real
+  projects, and the first since Bridge has had them.
+- The header's counts ("52 findings") are what the reading found, rejected
+  ones included; the Review tab's counts are what is still open. Two numbers
+  for one book, by design, and a possible source of questions.
+- Rejections are lost with the computer, and a teammate does not see them.
+- The export gained a column ("Rejected"), which changes the file's shape for
+  anything that reads it by position.
+
+**Not decided here:** syncing rejections to the hub; a reason or a note with a
+rejection; recording acceptances; rejecting several findings at once;
+telling the reader what was rejected; whether a rejection should lower the
+counts the dashboard and the report show.
+
+**Revisit when:** the maintainer is back; when a second person works on the
+same book's findings; and before rejections are allowed to change anything
+other than what the Review tab lists.

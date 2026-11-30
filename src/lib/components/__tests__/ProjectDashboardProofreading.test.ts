@@ -278,6 +278,24 @@ describe("ProjectDashboard: one book's proofreading from its row (#528)", () => 
     expect(api.proofreadingStart).not.toHaveBeenCalled();
   });
 
+  // #528: a finding rejected in the Review panel stays a row of the report,
+  // quieter and named as rejected.
+  it("marks the findings a reviewer rejected, and keeps them in the table", async () => {
+    api.proofreadingReport.mockResolvedValue(record(READ));
+    api.proofreadingRows.mockResolvedValue({ bookId: "rut", files: {}, rejected: ["b"], rows: [
+      finding("a", { severity: "High", original: "ആദ്യം" }), finding("b", { verse: "2", original: "രണ്ടാമത്" })] });
+    mount();
+    await fireEvent.click(await within(row("RUT")).findByRole("button", { name: "View proofreading report" }));
+    const card = screen.getByRole("main", { name: "Proofreading report" });
+    const rejectedRow = (await within(card).findByText("രണ്ടാമത്")).closest("tr") as HTMLElement;
+    expect(rejectedRow.classList.contains("rejected")).toBe(true);
+    expect(within(rejectedRow).getByText("Rejected")).toBeInTheDocument();
+    const openRow = within(card).getByText("ആദ്യം").closest("tr") as HTMLElement;
+    expect(openRow.classList.contains("rejected")).toBe(false);
+    expect(within(openRow).queryByText("Rejected")).toBeNull();
+    expect(within(card).getByText("2 of 2")).toBeInTheDocument();
+  });
+
   it("goes back to the QA report from the row's View QA report", async () => {
     api.proofreadingReport.mockResolvedValue(record(READ));
     const { onPreviewBook, onCloseReport } = mount();

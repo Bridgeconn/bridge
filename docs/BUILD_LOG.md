@@ -29078,3 +29078,83 @@ its text); Save and then "Applied" on the card; Cancel leaving the verse as it
 was; a finding whose words stand twice; a verse with a footnote or a `\w`
 marker in the quoted words; that the Review tab's own state survives the
 re-check that follows a save.
+
+## 2026-11-30 — #528: Reject on a proofreading finding, kept in the workbench (schema v13 to v14)
+
+Joel's answer to the question the entry above ended on: yes to the schema
+change, on this branch, on one computer for now. Recorded in
+`docs/DECISIONS.md` (2026-11-30, the second entry of the day).
+
+**Schema: workbench v14.** `WORKBENCH_SCHEMA_VERSION` 13 to 14, one forward
+block, `_MIGRATION_V14`: `CREATE TABLE proofreading_decisions` (the common
+columns, plus `finding_id` and `decision`, both nullable as the lifted columns
+of v11 to v13 are) and a unique index on `(project_id, book_id, finding_id)`.
+Additive: no existing table is touched and no earlier block is edited. The
+table is in `MUTABLE_TABLES` and not in `hub_sync.SYNCED_TABLES`, so it is
+`NOT_SYNCED` by construction. The semantic database (v16) and
+`workspace.sqlite3` (v5) are unchanged. A project is upgraded when it is next
+opened; the repository backs the database up first, as for every upgrade.
+**0.27.0 will refuse a project this build has opened** ("newer than
+supported"), which is the rule working, and a one-way step for real projects.
+
+**Engine.**
+- `tc_project.py`: `set_proofreading_decision(finding_id, decision, finding=)`
+  (one row per finding through the generic revision-checked write, so every
+  change is a new revision and a change_log event), `rejected_proofreading_findings()`,
+  and `peek_rejected_proofreading_findings(root)`, read-only like the rows'
+  peek, [] for a database that has no such table.
+- `proofreading_service.py`: `decide(finding_id, decision)` for the open book
+  only, refused during a proofreading run, for a finding that is not in the
+  book's report (a rejection of one that has since gone can still be taken
+  back) and for any word but "rejected" and "restored". `rows` answers with
+  `rejected` beside the rows; the export has a last column "Rejected".
+- `bridge_service.py`: `Methods.PROOFREADING_DECIDE` and its arm.
+  `authorization.py`: `proofreading.decide` is a WRITE, as `verse.decide` is.
+
+**Frontend.** `proofreadingDecide` in the client and the method union; no
+timeout arm in `sidecar.rs`, the call is one small write. The card has
+**Reject** beside Accept (pills: grey at rest, red under the pointer), and a
+rejected card is quieter with **Restore**. The tab keeps rejected findings out
+of its lists, counts, the dropdowns' numbers and the tab's own count, and
+lists them under a folded **Rejected (n)** at the foot, for the scope shown.
+The report table (the dialog and the dashboard card) marks a rejected row and
+dims it. Reject is disabled while a run holds the app and absent in a Review
+panel moved to its own window.
+
+**Run and watched.**
+- Engine, the full suite: `pytest -n auto --basetemp=C:/t507/bt528full`, 6128
+  passed, 15 failed, 4 skipped, 3 xfailed in 12 min 17 s. Twelve of the fifteen
+  are the Stage 3 failures expected on this machine
+  (`tests/semantic/test_semantic_mapping_stage3.py`). The other three were
+  tests that pinned the workbench at v13
+  (`test_workbench_repository.py` twice, `test_language_qa_editor_stores.py`):
+  the pins now say 14, and `tests/persistence` was run again whole, 258
+  passed. The full suite was not run a second time after those three one-line
+  changes to test files.
+- New engine tests: `tests/persistence/test_proofreading_decisions_store.py`
+  (8: kept and taken back with its revisions and change_log rows, the two
+  words only, a new run leaving the decisions, the read-only peek, not synced,
+  **a v13 database upgraded with every earlier row compared before and
+  after**, a v14 database refused by a v13 ladder, the findings' peek
+  unchanged) and two in `tests/service/test_proofreading_protocol.py` (reject,
+  the rows and the export marking it, a forced second reading leaving it,
+  restore, Scripture compared before and after; the refusals). The
+  role-classification pin (`test_authorize_roles.py`) passes with the new
+  method.
+- Frontend: `npm run check` 0 errors, 0 warnings; `npm run test` 154 files,
+  1590 tests passed (five new: reject and restore, findings rejected earlier,
+  a refusal shown on the card, not offered during a run or without an editor,
+  the table's mark); `npm run build` passed.
+
+**Not run.** The Rust checks (no Rust file changed). `scripts/smoke_sidecars.py`
+and the frozen sidecars: **the engine changed, so the sidecars in
+`src-tauri/binaries/` are stale until `scripts/build-sidecars.ps1` is run**;
+the desktop app would otherwise answer `proofreading.decide` as an unknown
+method and still open projects at v13. The desktop app, by me.
+
+**Not verified, for Joel.** After rebuilding the sidecars, on a **copy** of a
+project (the upgrade is one-way): Reject and Restore on a card; the Rejected
+list; the counts in the tab against the header's; the mark in the dashboard
+table and the dialog; the export's new column; that the project still opens
+and reads as before; a backup folder `pre-workbench-v14-*` beside the
+database.

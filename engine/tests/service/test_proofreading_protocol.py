@@ -362,3 +362,65 @@ def test_a_run_recorded_before_chapters_were_kept_is_still_skipped_by_its_hash(t
     engine = _engine(tmp_path, collection["rut"], sent=sent)
     assert [b["state"] for b in _run(engine, books=["rut"])["books"]] == ["skipped"]
     assert sent == []
+
+
+def test_a_reviewer_rejects_a_finding_and_takes_it_back(tmp_path, collection):
+    """#528: Reject sets one finding of the open book aside and Restore brings
+    it back. The finding stays a row in the report, marked; nothing is written
+    to Scripture, and reading the book again does not undo the decision."""
+    engine = _engine(tmp_path, collection["rut"])
+    _with_reference(engine, tmp_path)
+    assert _run(engine, books=["rut"])["state"] == "succeeded"
+    before = call(engine, "proofreading.rows", {"bookId": "rut"})["result"]
+    assert before["rejected"] == []
+    target = before["rows"][0]
+    text_before = {chapter: dict(TranslationCoreProject(collection["rut"]).target_chapter(chapter))
+                   for chapter in TranslationCoreProject(collection["rut"]).chapters()}
+
+    decided = call(engine, "proofreading.decide", {"findingId": target["id"], "decision": "rejected"})
+    assert decided["success"], decided
+    assert decided["result"] == {"bookId": "rut", "findingId": target["id"], "decision": "rejected",
+                                 "rejected": [target["id"]]}
+    after = call(engine, "proofreading.rows", {"bookId": "rut"})["result"]
+    assert after["rejected"] == [target["id"]]
+    assert after["rows"] == before["rows"]  # still a row in the report, as it was
+
+    # A file that leaves the app says which findings were set aside.
+    out = tmp_path / "findings.csv"
+    assert call(engine, "proofreading.export", {"outputPath": str(out), "format": "csv"})["success"]
+    with out.open(encoding="utf-8-sig", newline="") as handle:
+        lines = list(csv.DictReader(handle))
+    assert [line["Rejected"] for line in lines] == ["Yes"] + [""] * (len(lines) - 1)
+
+    # The book is read again, every chapter rewritten: the rejection holds,
+    # because the same finding on the same words has the same id.
+    assert _run(engine, books=["rut"], force=True)["state"] == "succeeded"
+    again = call(engine, "proofreading.rows", {"bookId": "rut"})["result"]
+    assert target["id"] in [row["id"] for row in again["rows"]]
+    assert again["rejected"] == [target["id"]]
+
+    restored = call(engine, "proofreading.decide", {"findingId": target["id"], "decision": "restored"})
+    assert restored["success"] and restored["result"]["rejected"] == []
+    assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rejected"] == []
+
+    # No decision reached Scripture.
+    project = TranslationCoreProject(collection["rut"])
+    assert {chapter: dict(project.target_chapter(chapter)) for chapter in project.chapters()} == text_before
+
+
+def test_a_decision_needs_a_finding_of_the_open_book_and_one_of_the_two_words(tmp_path, collection):
+    engine = _engine(tmp_path, collection["rut"])
+    _with_reference(engine, tmp_path)
+    assert _run(engine, books=["rut"])["state"] == "succeeded"
+    target = call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rows"][0]
+
+    unknown = call(engine, "proofreading.decide", {"findingId": "no-such-finding", "decision": "rejected"})
+    assert not unknown["success"] and "not in this book's proofreading report" in unknown["error"]["message"]
+    for bad in ({"findingId": target["id"], "decision": "accepted"}, {"findingId": "", "decision": "rejected"},
+                {"decision": "rejected"}, {"findingId": target["id"]}):
+        refused = call(engine, "proofreading.decide", bad)
+        assert not refused["success"], bad
+    assert call(engine, "proofreading.rows", {"bookId": "rut"})["result"]["rejected"] == []
+    # A rejection of a finding that has since gone can still be taken back.
+    assert call(engine, "proofreading.decide", {"findingId": "no-such-finding", "decision": "restored"})["success"]
+

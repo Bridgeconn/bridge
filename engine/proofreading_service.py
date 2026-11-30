@@ -24,6 +24,11 @@ What a run touches:
 - it **never** writes Scripture, alignment, findings or a decision, and it
   sends nothing to Paratext.
 
+Beside the run, and never by it: `proofreading.decide` (#528) records a
+reviewer's Reject on one finding of the open book, or takes it back, in that
+book's workbench (`proofreading_decisions`, v14). It writes no Scripture
+either; a rejected finding is still a row in the report, marked as set aside.
+
 The reader is whatever Settings > AI provider is set to, through
 `BridgeEngine._ai_client`: an API key or a ChatGPT sign-in. Nothing here runs
 unless a reviewer starts it, and nothing on the import, open or check path
@@ -49,7 +54,10 @@ from tc_ai_bridge.project_import import (
     PROOFREAD_RUNS_KEY, collection_projects, collection_qa_runs, materialize_lazy_project, record_collection_qa_run,
 )
 from tc_ai_bridge.qa_report import write_report_rows
-from tc_ai_bridge.tc_project import ProjectError, TranslationCoreProject, peek_proofreading_results
+from tc_ai_bridge.tc_project import (
+    PROOFREADING_DECISIONS, ProjectError, TranslationCoreProject, peek_proofreading_results,
+    peek_rejected_proofreading_findings,
+)
 from tc_ai_bridge.usfm_verse import plain_text
 
 # One request reads up to three chapters with the reference beside them and
@@ -63,6 +71,9 @@ EXPORT_COLUMNS: list[dict[str, str]] = [
     {"key": "original", "label": "Original"}, {"key": "suggested", "label": "Suggested correction"},
     {"key": "explanation", "label": "Explanation"}, {"key": "referenceNote", "label": "Reference note"},
     {"key": "decisionNeeded", "label": "Reviewer decision needed"}, {"key": "location", "label": "Location"},
+    # #528: "Yes" for a finding a reviewer rejected, so a file that leaves the
+    # app does not hand someone a proposal that was already set aside.
+    {"key": "rejected", "label": "Rejected"},
 ]
 
 _NO_REFERENCE_LINE = re.compile(r"^Target books with no reference file:\s*(.*)$", re.MULTILINE)
@@ -382,7 +393,32 @@ class ProofreadingService:
                            ("csv", folder / f"{book_id.upper()}_QA_Issues.csv")):
             if file.is_file():
                 files[name] = str(file)
-        return {"bookId": book_id, "rows": rows, "files": files}
+        return {"bookId": book_id, "rows": rows, "files": files,
+                "rejected": peek_rejected_proofreading_findings(path)}
+
+    # -- proofreading.decide ---------------------------------------------------
+
+    def decide(self, finding_id: Any, decision: Any) -> dict[str, Any]:
+        """Reject one finding of the open book, or restore it (#528). The open
+        book only: its workbench is the one open for writing. Not during a
+        run, which holds the app. A finding that is not in the book's report
+        cannot be rejected; a rejection of one that has since gone can still
+        be taken back."""
+        engine = self.engine
+        engine._require_project()
+        if self.jobs.active():
+            raise jobs.ProofreadingJobConflict("A proofreading run is in progress; wait for it or cancel it.")
+        if not isinstance(finding_id, str) or not finding_id.strip():
+            raise ProjectError("findingId is required.")
+        if decision not in PROOFREADING_DECISIONS:
+            raise ProjectError(f"decision must be one of: {', '.join(PROOFREADING_DECISIONS)}.")
+        project = engine.project
+        finding = next((row for row in project.load_proofreading_results() if str(row.get("id")) == finding_id), None)
+        if finding is None and decision == "rejected":
+            raise ProjectError("That finding is not in this book's proofreading report.")
+        project.set_proofreading_decision(finding_id, decision, finding=finding)
+        return {"bookId": project.book_id, "findingId": finding_id, "decision": decision,
+                "rejected": project.rejected_proofreading_findings()}
 
     def export(self, output_path: str, fmt: str = "csv", book_ids: Any = None) -> dict[str, Any]:
         """The stored findings of the chosen books (all that have any, when
@@ -395,7 +431,9 @@ class ProofreadingService:
         for book in self._books():
             if wanted is not None and book["bookId"].lower() not in wanted:
                 continue
-            rows.extend(peek_proofreading_results(book["path"]))
+            rejected = set(peek_rejected_proofreading_findings(book["path"]))
+            rows.extend({**row, "rejected": "Yes" if str(row.get("id")) in rejected else ""}
+                        for row in peek_proofreading_results(book["path"]))
         # A finding's words come from a model or from the text: a cell that a
         # spreadsheet would read as a formula is written as text.
         keys = [column["key"] for column in EXPORT_COLUMNS]
