@@ -1,5 +1,6 @@
 <script lang="ts">
   import { waitWords } from "../holdWords";
+  import UiIcon from "./UiIcon.svelte";
   import { proofreadingRunning } from "../proofreading";
   import { getContext as getSvelteContext } from "svelte";
   const bridge = getSvelteContext("panel-window") ? bindReviewProject(bridgeApi, getStore(project)?.path || "__no_project__") : bridgeApi;
@@ -740,10 +741,10 @@
           aiReviewBusy={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
         />
 
-        <div class="section">
+        <div class="section plain">
           <div class="section-title">Already computed in background pass</div>
           {#each $selectedFindings.filter((f) => !isGreekRoom(f.engine)) as f}
-            <div class="finding source-{categoryClass(f.category)}" role="presentation"
+            <div class="finding ui-finding source-{categoryClass(f.category)}" role="presentation"
               on:click={(event) => cardClick(event, f.id)} on:keydown={(event) => cardKeydown(event, f.id)}>
               <div class="verdict">
                 {#if findingNumberMap.has(f.id)}<button type="button" class="finding-num-badge" title="Show in the verse text"
@@ -775,14 +776,14 @@
         {@const grIgnoredFindings = grFindings.filter((f) => f.status === "ignored")}
         {@const grAcceptedFindings = grFindings.filter((f) => f.status === "accepted")}
         <div class="tab-panel" role="tabpanel">
-          <div class="section">
+          <div class="section plain">
             <!-- #486: no title inside the tab (the tab label is the title); the
                  run button, its live state and the chapter line stay. -->
             <div class="greek-room-run">
-              <button type="button" class="run-greek-room"
+              <button type="button" class="ui-btn small"
                 disabled={!$selectedVerse || greekRoomChecking || $checkingProgress.running || Boolean($editingChapter) || $editSaving}
                 title={$checkingProgress.running ? $waitWords : "Run Greek Room's checks on this verse"}
-                on:click={runGreekRoomHere}>{greekRoomRan ? "Run Greek Room again" : "Run Greek Room on this verse"}</button>
+                on:click={runGreekRoomHere}><UiIcon name="runQa" />{greekRoomRan ? "Run Greek Room again" : "Run Greek Room on this verse"}</button>
               {#if greekRoomChecking}
                 <span class="live"><span class="spin" /> running</span>
               {/if}
@@ -801,7 +802,7 @@
             </p>
             {#if greekRoomError}<p class="none failed">Greek Room could not run: {greekRoomError}</p>{/if}
             {#each grOpenFindings as f}
-              <div class="finding source-{categoryClass(f.category)}" role="presentation"
+              <div class="finding ui-finding source-{categoryClass(f.category)}" role="presentation"
                 on:click={(event) => cardClick(event, f.id)} on:keydown={(event) => cardKeydown(event, f.id)}>
                 <div class="verdict">
                   {#if findingNumberMap.has(f.id)}<button type="button" class="finding-num-badge" title="Show in the verse text"
@@ -826,14 +827,18 @@
                     {#each f.evidence as e}<li>{e.label}: {e.value}</li>{/each}
                   </ul>
                 {/if}
-                <div class="decision-row two-up">
+                <!-- #529: the app's standard small buttons, green and red, as on
+                     the Proofreading tab's cards. -->
+                <div class="actions">
                   <button
-                    class="edit-inline"
+                    class="ui-btn small success"
                     on:click={() => acceptAndEdit(f)}
                     disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey)}
                     title={$checkingProgress.running ? `${$waitWords} before editing` : "Edit this verse and mark this finding accepted"}
-                  >✎ Accept and edit</button>
-                  <button class="ignore" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "ignored")}>⊘ Ignore</button>
+                  ><UiIcon name="rename" />Accept and edit</button>
+                  <button class="ui-btn small danger" disabled={decisionSaveState[f.id] === "saving"}
+                    title="Set this finding aside; it can be brought back from Ignored"
+                    on:click={() => decide(f.id, "ignored")}><UiIcon name="close" />Ignore</button>
                 </div>
               </div>
             {/each}
@@ -841,10 +846,10 @@
           </div>
 
           {#if grAcceptedFindings.length > 0}
-            <details class="section accepted-section">
+            <details class="section plain accepted-section">
               <summary class="section-title ignored-summary">Accepted ({grAcceptedFindings.length})</summary>
               {#each grAcceptedFindings as f}
-                <div class="finding source-{categoryClass(f.category)}">
+                <div class="finding ui-finding decided source-{categoryClass(f.category)}">
                   <div class="verdict">
                     <span class="badge {severityBadge[f.severity]}">{f.severity}</span>
                     <span class="engine-badge">{f.engine}</span>
@@ -859,8 +864,8 @@
                     {/if}
                   </div>
                   <p class="explain">{f.explanation}</p>
-                  <div class="decision-row one-up">
-                    <button class="undo-accept" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}>↺ Undo accept</button>
+                  <div class="actions">
+                    <button class="ui-btn small" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}><UiIcon name="undo" />Undo accept</button>
                   </div>
                 </div>
               {/each}
@@ -868,10 +873,10 @@
           {/if}
 
           {#if grIgnoredFindings.length > 0}
-            <details class="section ignored-section">
+            <details class="section plain ignored-section">
               <summary class="section-title ignored-summary">Ignored ({grIgnoredFindings.length})</summary>
               {#each grIgnoredFindings as f}
-                <div class="finding source-{categoryClass(f.category)}">
+                <div class="finding ui-finding decided source-{categoryClass(f.category)}">
                   <div class="verdict">
                     {#if findingNumberMap.has(f.id)}<span class="finding-num-badge" title="Marked in the verse text">{findingNumberMap.get(f.id)}</span>{/if}
                     <span class="badge {severityBadge[f.severity]}">{f.severity}</span>
@@ -887,14 +892,14 @@
                     {/if}
                   </div>
                   <p class="explain">{f.explanation}</p>
-                  <div class="decision-row two-up">
+                  <div class="actions">
                     <button
-                      class="edit-inline"
+                      class="ui-btn small"
                       on:click={() => editFinding(f)}
                       disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey)}
                       title={$checkingProgress.running ? `${$waitWords} before editing` : "Edit this verse"}
-                    >✎ Edit verse</button>
-                    <button class="undo-ignore" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}>↺ Undo ignore</button>
+                    ><UiIcon name="rename" />Edit verse</button>
+                    <button class="ui-btn small" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}><UiIcon name="undo" />Undo ignore</button>
                   </div>
                 </div>
               {/each}
@@ -1101,6 +1106,9 @@
      no `display` is ever set on a .tab-panel, and this rule holds the line. */
   .tab-panel[hidden] { display: none !important; }
   .section { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  /* #529: a section whose findings are cards has no box of its own. A card in
+     a box was two frames round one thing. */
+  .section.plain { border: 0; border-radius: 0; padding: 0; }
   .section-title { font-size: var(--fs-xs); font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .ignored-summary { cursor: pointer; user-select: none; margin-bottom: 0; list-style: none; }
   .ignored-summary::-webkit-details-marker { display: none; }
@@ -1110,22 +1118,25 @@
   .live { display: flex; align-items: center; gap: 5px; font-size: var(--fs-2xs); font-weight: 700; color: var(--pass); }
   .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--pass-bg); border-top-color: var(--pass); animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .finding { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 10px; }
-  .finding:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+  /* #529: a finding is a card (.ui-finding, index.css), as on the
+     Proofreading tab; this only spaces one from the next. */
+  .finding { margin-top: 8px; }
+  .finding:first-child { margin-top: 0; }
+  .finding.decided { background: var(--surface-2); }
   /* Same four-colour source legend as the verse-text underlines (index.css
      mark.m-*), so a green underline in the verse and its tN entry here read
-     as one thing. Class names come from highlight.ts's categoryClass(). */
-  .finding[class*="source-m-"] { border-left: 3px solid transparent; padding-left: 8px; }
+     as one thing: the card's left edge. Class names come from highlight.ts's
+     categoryClass(). */
   .finding.source-m-tn { border-left-color: var(--tn); }
   .finding.source-m-tw { border-left-color: var(--tw); }
   .finding.source-m-align { border-left-color: var(--align); }
   .finding.source-m-gr { border-left-color: var(--gr); }
-  .verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; }
-  .badge { font-size: var(--fs-2xs); font-weight: 700; padding: 3px 8px; border-radius: 5px; flex-shrink: 0; }
+  .verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; }
+  .badge { font-size: var(--fs-3xs); font-weight: 600; padding: 1px 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
   .badge-wrong { background: var(--danger-bg); color: var(--danger); }
   .badge-review { background: var(--warning-bg); color: var(--warning); }
   .badge-decided { background: var(--success-bg); color: var(--success); text-transform: capitalize; }
-  .check-id { font-size: var(--fs-xs); color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
+  .check-id { font-size: var(--fs-3xs); font-weight: 600; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
   .engine-badge { font-size: var(--fs-3xs); font-weight: 700; text-transform: capitalize; color: var(--accent); background: var(--accent-bg); padding: 2px 7px; border-radius: 999px; flex-shrink: 0; }
   .finding-num-badge {
     display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
@@ -1140,26 +1151,21 @@
   .save-state { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; }
   .save-state.saved { color: var(--success); }
   .save-state.failed { color: var(--danger); }
-  .explain { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.6; margin: 0 0 8px; }
-  .evidence { font-size: var(--fs-xs); color: var(--text-2); padding-left: 16px; margin: 0 0 8px; }
-  .decision-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-  .decision-row.two-up { grid-template-columns: 1fr 1fr; }
-  .decision-row.one-up { grid-template-columns: 1fr; }
-  .decision-row button { padding: 7px; font-size: var(--fs-xs); font-weight: 700; border-radius: 6px; border: none; cursor: pointer; }
-  .accept { background: var(--success); color: #fff; }
-  .ignore { background: #F5EBFC; color: #9333EA; }
-  .undo-ignore, .undo-accept { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border-strong); }
-  .edit-inline { background: var(--accent-bg); color: var(--accent); }
+  .explain { font-size: var(--fs-xs); color: var(--text); line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+  .evidence { font-size: var(--fs-2xs); color: var(--text-2); padding-left: 16px; margin: 0; }
+  /* The card's buttons: the app's own small ones (index.css), as wide as
+     their words, wrapping in a narrow column. */
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+  .actions :global(.ui-btn) { gap: 5px; font-weight: 700; }
+  .actions :global(.ui-btn svg), .greek-room-run :global(.ui-btn svg) { width: 14px; height: 14px; }
   .none { font-size: var(--fs-xs); color: var(--text-3); }
   .none.failed { color: var(--danger); }
   .unmatched { margin: 4px 0; font-size: var(--fs-2xs); color: var(--warning); }
-  .greek-room-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
-  .run-greek-room { font-size: var(--fs-xs); font-weight: 600; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer; }
-  .run-greek-room:disabled { opacity: 0.6; cursor: not-allowed; }
+  .greek-room-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; }
+  .greek-room-run :global(.ui-btn) { gap: 5px; font-weight: 700; }
   .not-run { font-size: var(--fs-2xs); color: var(--text-2); }
   /* #202: the chapter's Greek Room result, under the run button. */
-  .chapter-summary { margin: 4px 0 8px; font-size: var(--fs-xs); color: var(--text-2); }
-  .decision-row button:disabled { opacity: .55; cursor: not-allowed; }
+  .chapter-summary { margin: 0 0 8px; font-size: var(--fs-2xs); color: var(--text-2); }
   /* The bar's one action slot item: the count as text (#486). */
   .open-count { font-size: var(--fs-2xs); color: var(--text-2); white-space: nowrap; }
   .ai-run-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }

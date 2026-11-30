@@ -29422,3 +29422,80 @@ the second book, still being read, refuses to open and says why; AI review and
 the Checks menu are held; Reject works on the finished book. With the open
 book in the run: it is held as before and released when its reading ends,
 without leaving the editor. `App.svelte`'s part has no test that drives it.
+
+## 2026-12-01 — The Review panel's Greek Room and Language QA tabs in the Proofreading tab's look (#529)
+
+Joel, after trying the #528 branch: the Proofreading tab's cards and buttons
+are what the two tabs beside it should look like. They had the older look: a
+dashed rule between findings, and on every finding a row of wide tinted
+buttons, seven of them on a Language QA finding. A new issue, #529, and its
+own branch, `review-panel-restyle-529`, cut from `proofread-per-book-528`
+because it uses that branch's `.ui-btn.success`. #528 is to be merged first.
+
+**Presentation only.** No handler, store, engine call or stored value changed.
+What a button does, the order of the findings, the filters and F8 are as they
+were.
+
+**Shared, in `index.css`.** `.ui-finding`, a finding as a card (border, 10px
+corners, a 3px left edge that a tab colours by the finding's source, an accent
+hover on the other three sides), and `.ui-icon-btn.small`, a 28px icon action.
+`UiIcon` gains `flag`, `copy`, `search`, `history` and `dictionaryAdd`.
+
+**Greek Room and Core check** (`ReviewPanel.svelte`). Findings are cards; the
+bordered box round them is gone, since a card in a box was two frames round
+one thing. Accept and edit is the app's small green button and Ignore the small
+red one; Undo accept, Undo ignore, Edit verse and Run Greek Room are the plain
+small button, each with an icon. Severity and engine are pills.
+
+**Language QA** (`LanguageQaPanel.svelte`).
+- *Why every button there looked like none of the app's.* The stylesheet had a
+  rule for a bare `button`. A scoped rule outranks a shared class, so
+  `.ui-btn` could not apply to anything in the component. The rule is gone and
+  every control has its own class.
+- *A finding's card.* Use, Ignore and False positive are words, as standard
+  small buttons (green, red, plain). Flag, Add to dictionary, Copy, Search and
+  History are small icons at the row's end, each with its name as an instant
+  hint. Forget this fix stays a word; it is rare.
+- *The filter row.* The two segmented choices and Kinds are one height and one
+  shape; Kinds is drawn as the app's filter dropdowns, with a chevron in place
+  of the "▾" character.
+- *Words in the book.* A bordered, scrolling table with a pinned head and a row
+  hover; standard buttons and fields.
+- *Flags and Edits.* Each entry is a card: the reference, who and when, the
+  text, then its buttons. Delete on a flag is a small red icon.
+- *Dictionary.* Project words as rows with their Remove; learned fixes in the
+  same bordered table.
+- *The (i), the close on its note, the pager* use icons; the "Apply to" choice
+  is a small segmented control.
+- `RelatedWords.svelte`: the card's frame and standard buttons for its two
+  links.
+
+**Names that changed for a reader of the screen and for the tests.** "⊘
+Ignore" is "Ignore", "✎ Accept and edit" is "Accept and edit", "↺ Undo accept"
+and "↺ Undo ignore" lose the arrow, "✎ Edit verse" the pencil, "⚑ Flag…" is
+"Flag…", and "Kinds · 2 ▾" is "Kinds · 2". The glyphs were decoration read
+aloud; icons that are hidden from a screen reader replace them. Thirteen test
+references followed.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1599 tests passed, with new assertions that a Language QA card's
+decisions are standard small buttons, its tools icon buttons with a name and a
+hint, and that a Greek Room card and its two buttons use the shared classes.
+`npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python or Rust file
+changed. The desktop app.
+
+**Not verified: all of it, since all of it is how things look.** For Joel in
+the desktop app at 1366x768: the Greek Room card and its two buttons; a
+Language QA card with one and with several Use buttons, and whether five
+icons at the row's end are found or want labels; the filter row at the
+column's narrow widths (it should wrap to a second line, not a third); the
+Words table's pinned head; Flags, Edits and Dictionary; the pager; the Core
+check tab's cards, which share the Greek Room card's styles.
+
+**Left as they were.** The AI review tab and the Core check tab's translation
+helps (`TranslationHelpsReview`), the flag dialog, the occurrences popup and
+the decision history list: not asked for, and each is its own component.
+`ProofreadingFindingCard` keeps its own copy of the card's styles; it could
+take `.ui-finding` too.

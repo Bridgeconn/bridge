@@ -95,7 +95,7 @@ describe("ReviewPanel cards land on the finding's span (#402)", () => {
 
     focusedFindingId.set(null);
     scrollIntoView.mockClear();
-    await fireEvent.click(screen.getByRole("button", { name: "⊘ Ignore" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Ignore" }));
     expect(get(focusedFindingId)).toBeNull();
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
@@ -119,7 +119,12 @@ describe("ReviewPanel cards land on the finding's span (#402)", () => {
       if (verse === "6" && !document.querySelector("textarea")) plantVerseRow(true);
     });
     try {
-      await fireEvent.click(await screen.findByRole("button", { name: "✎ Accept and edit" }));
+      // #529: the card and its buttons are the app's shared ones.
+      const accept = await screen.findByRole("button", { name: "Accept and edit" });
+      expect([...accept.classList]).toEqual(expect.arrayContaining(["ui-btn", "small", "success"]));
+      expect([...screen.getByRole("button", { name: "Ignore" }).classList]).toEqual(expect.arrayContaining(["ui-btn", "small", "danger"]));
+      expect(accept.closest(".finding")?.classList.contains("ui-finding")).toBe(true);
+      await fireEvent.click(accept);
       expect(get(editingVerse)).toBe("6");
       const area = document.querySelector("textarea") as HTMLTextAreaElement;
       await waitFor(() => expect(area.selectionStart).toBe(BETA_START + 1));
@@ -137,7 +142,7 @@ describe("ReviewPanel cards land on the finding's span (#402)", () => {
       if (verse === "6" && !document.querySelector("textarea")) plantVerseRow(true);
     });
     try {
-      await fireEvent.click(await screen.findByRole("button", { name: "✎ Accept and edit" }));
+      await fireEvent.click(await screen.findByRole("button", { name: "Accept and edit" }));
       expect(get(editingVerse)).toBe("6");
       await new Promise((resolve) => setTimeout(resolve, 0));
       const area = document.querySelector("textarea") as HTMLTextAreaElement;

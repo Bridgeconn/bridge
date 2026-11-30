@@ -23,6 +23,8 @@
   import FlagDialog from "./FlagDialog.svelte";
   import RelatedWords from "./RelatedWords.svelte";
   import OccurrencesPopup from "./OccurrencesPopup.svelte";
+  import UiIcon from "./UiIcon.svelte";
+  import { tooltip } from "../tooltip";
   import type { VerseHistoryEntry } from "../types/finding";
   import { graphemeDiff } from "../utils/unicodeDiff";
   import { LANGUAGE_QA_CATEGORY_LABELS, LANGUAGE_QA_CATEGORY_MARKS } from "../utils/highlight";
@@ -748,7 +750,7 @@
       <span class="state">Checks {stateWord}{#if status?.totalFindings}{" · "}{status.totalFindings} candidates{/if}</span>
       <button type="button" class="info-btn" bind:this={infoButton} aria-label="About these checks"
         aria-expanded={aboutOpen} aria-controls="language-qa-about"
-        title={`About ${aboutLanguage} checks and limitations`} on:click={() => (aboutOpen = !aboutOpen)}>i</button>
+        title={`About ${aboutLanguage} checks and limitations`} on:click={() => (aboutOpen = !aboutOpen)}><UiIcon name="info" /></button>
     </div>
     {#if error}<p class="alert" role="alert">{error}</p>{/if}
     {#if status?.error}<p class="alert" role="alert">{status.error}</p>{/if}
@@ -761,7 +763,7 @@
         tabindex="-1" bind:this={aboutBox}>
         <div class="about-head">
           <h3>About Language QA · {aboutLanguage}</h3>
-          <button type="button" class="about-close" aria-label="Close this note" on:click={closeAbout}>✕</button>
+          <button type="button" class="about-close" aria-label="Close this note" on:click={closeAbout}><UiIcon name="close" /></button>
         </div>
         <p>Checks run offline, on this computer.</p>
       {#if status?.incomplete}
@@ -876,7 +878,8 @@
                 aria-controls="language-qa-kinds" aria-haspopup="true"
                 title={narrowed ? "Some kinds are unticked and left out of the list" : "Every kind is shown; untick a kind to leave it out"}
                 on:click={() => (kindsOpen = !kindsOpen)}>
-                Kinds · {narrowed ? `${shownCategories.length} of ${allCategories.length}` : allCategories.length} ▾
+                Kinds · {narrowed ? `${shownCategories.length} of ${allCategories.length}` : allCategories.length}<span
+                  class="chevron" class:open={kindsOpen} aria-hidden="true"><UiIcon name="chevronDown" /></span>
               </button>
               {#if kindsOpen}
                 <div id="language-qa-kinds" class="legend" role="group" aria-label="Kinds of finding" bind:this={kindsBox}>
@@ -889,7 +892,7 @@
                     </button>
                   {/each}
                   {#if narrowed}
-                    <button type="button" class="link clear" on:click={showAllCategories}>All</button>
+                    <button type="button" class="clear" on:click={showAllCategories}>All</button>
                   {/if}
                 </div>
               {/if}
@@ -921,7 +924,7 @@
       aria-label={view === "findings" ? "Language QA findings" : view === "recheck" ? "Findings to re-check" : "False positives"}
       start={listScope === "verse" ? 1 : (status.offset ?? 0) + 1}>
       {#each listed as finding (finding.id)}
-        <li class="finding lqa-finding" data-lqa-id={finding.id}>
+        <li class="finding lqa-finding ui-finding" data-lqa-id={finding.id}>
           <div class="verdict">
             <button type="button" class="ref" on:click={() => void openFinding(finding)}
               title={finding.context ? "Open the verse" : "Open the verse and show this in the text"}>
@@ -950,32 +953,45 @@
           {#if finding.reference}
             <p class="reference"><b>{finding.reference.label} {finding.reference.ref}:</b> {finding.reference.text}</p>
           {/if}
+          <!-- #529: what is decided is said in words (Use, Ignore, False
+               positive); what is done now and then is a small icon at the
+               row's end, with its name as an instant hint. A card was seven
+               wide buttons, and the finding was lost among them. -->
           <div class="decision-row lqa-actions">
             {#if view !== "falsePositives"}
               {#each orderedSuggestions(finding) as s (s.rank)}
-                <button class="edit-inline" disabled={actionBusy || $checkingProgress.running || Boolean($editingChapter)}
+                <button class="ui-btn small success" disabled={actionBusy || $checkingProgress.running || Boolean($editingChapter)}
                   title={s.rationale || "Replace the flagged text with this form and re-check the verse"}
-                  on:click={() => useFix(finding, s)}>{s.source === "learned" ? "Change to" : "Use"} “{s.text}”{#if suggestionTag(s)}<small class="sugg-tag">{suggestionTag(s)}</small>{/if}</button>
+                  on:click={() => useFix(finding, s)}><UiIcon name="check" />{s.source === "learned" ? "Change to" : "Use"} “{s.text}”{#if suggestionTag(s)}<small class="sugg-tag">{suggestionTag(s)}</small>{/if}</button>
               {/each}
-              <button class="ignore" on:click={() => decideFinding(finding, "ignored")}>⊘ Ignore</button>
-              <button class="ignore" on:click={() => decideFinding(finding, "rejected")}>False positive</button>
+              <button class="ui-btn small danger" title="Set this finding aside"
+                on:click={() => decideFinding(finding, "ignored")}><UiIcon name="close" />Ignore</button>
+              <button class="ui-btn small" title="Not a problem: hide it from the verse text"
+                on:click={() => decideFinding(finding, "rejected")}>False positive</button>
               {#if isLearnedFinding(finding)}
-                <button class="ignore" title="Stop offering this replacement anywhere in the book; it can be restored"
+                <button class="ui-btn small" title="Stop offering this replacement anywhere in the book; it can be restored"
                   on:click={() => forgetFix(finding)}>Forget this fix</button>
               {/if}
-              <button class="flag" title="Ask the team about this text; nothing in the verse changes"
-                on:click={() => (flagDraft = finding)}>⚑ Flag…</button>
-              {#if canAddProjectWord(finding)}
-                <button class="ignore" title="This word is spelt right in this project: stop reporting it anywhere in the book"
-                  on:click={() => addWord(finding)}>Add to dictionary (this book)</button>
-              {/if}
             {/if}
-            <button class="ignore" title="Copy the flagged text" on:click={() => copyWord(finding.originalText.trim())}>Copy</button>
-            <button class="ignore" title="Every place this text occurs in the book"
-              on:click={() => (occurrences = { word: finding.originalText.trim(), source: "irv", match: "text" })}>Search</button>
-            <button class="ignore history-toggle" aria-expanded={historyOpen.has(finding.id)} on:click={() => toggleHistory(finding.id)}>
-              History
-            </button>
+            <span class="tools">
+              {#if view !== "falsePositives"}
+                <button class="ui-icon-btn small flag" aria-label="Flag…"
+                  use:tooltip={"Flag: ask the team about this text. Nothing in the verse changes"}
+                  on:click={() => (flagDraft = finding)}><UiIcon name="flag" /></button>
+                {#if canAddProjectWord(finding)}
+                  <button class="ui-icon-btn small" aria-label="Add to dictionary (this book)"
+                    use:tooltip={"Add to dictionary (this book): the word is spelt right in this project, so stop reporting it anywhere in the book"}
+                    on:click={() => addWord(finding)}><UiIcon name="dictionaryAdd" /></button>
+                {/if}
+              {/if}
+              <button class="ui-icon-btn small" aria-label="Copy" use:tooltip={"Copy the flagged text"}
+                on:click={() => copyWord(finding.originalText.trim())}><UiIcon name="copy" /></button>
+              <button class="ui-icon-btn small" aria-label="Search" use:tooltip={"Search: every place this text occurs in the book"}
+                on:click={() => (occurrences = { word: finding.originalText.trim(), source: "irv", match: "text" })}><UiIcon name="search" /></button>
+              <button class="ui-icon-btn small history-toggle" aria-label="History" aria-expanded={historyOpen.has(finding.id)}
+                use:tooltip={"History: what was decided on this finding, and when"}
+                on:click={() => toggleHistory(finding.id)}><UiIcon name="history" /></button>
+            </span>
           </div>
           {#if view !== "falsePositives" && orderedSuggestions(finding).length && !finding.context}
             <div class="apply-row" role="radiogroup" aria-label="Apply a suggestion to">
@@ -1000,7 +1016,7 @@
       <details class="decided">
         <summary>Decided ({verseHidden.length})</summary>
         {#each verseHidden as f (f.id)}
-          <div class="finding lqa-finding decided-card">
+          <div class="finding lqa-finding ui-finding decided-card">
             <div class="verdict">
               <span class="check-id">{f.ruleId}</span>
               <span class="badge badge-decided">{f.decision === "rejected" ? "false positive" : f.decision}</span>
@@ -1024,9 +1040,9 @@
           {#if bookWords.some((w) => w.countIrv !== null)}
           <label>Tick words used at least
             <input type="number" min="1" bind:value={tickAtLeast} aria-label="Minimum uses in the IRV" /> times in the IRV</label>
-          <button on:click={tickFrequent}>Tick</button>
+          <button class="ui-btn small" on:click={tickFrequent}>Tick</button>
           {/if}
-          <button on:click={() => (ticked = new Set())}>Untick all</button>
+          <button class="ui-btn small" on:click={() => (ticked = new Set())}>Untick all</button>
         </div>
         <div class="table-box">
           <table>
@@ -1053,7 +1069,7 @@
             <option value="book">this book</option>
             <option value="project">every book of the project</option>
           </select>
-          <button on:click={addTicked} disabled={!ticked.size || bookWordsBusy}>Add to dictionary ({wordScope === "project" ? "every book" : "this book"})</button>
+          <button class="ui-btn small primary" on:click={addTicked} disabled={!ticked.size || bookWordsBusy}><UiIcon name="dictionaryAdd" />Add to dictionary ({wordScope === "project" ? "every book" : "this book"})</button>
         </div>
         {#if bookWordsNotice}<p class="muted" role="status">{bookWordsNotice}</p>{/if}
       {/if}
@@ -1061,11 +1077,14 @@
   {:else if panelTab === "flags"}
     <section aria-label="Flags" class="flags">
       <p class="muted">Reviewers' questions on the text (⚑).</p>
-      <button on:click={previewReview} disabled={reviewBusy}>Import AI review…</button>
+      <div class="tool-row">
+        <button class="ui-btn small" on:click={previewReview} disabled={reviewBusy}>Import AI review…</button>
+        <label class="toggle"><input type="checkbox" bind:checked={showResolved} /> Show resolved</label>
+      </div>
       {#if reviewBusy}<p role="status">Preparing review questions…</p>{/if}
       {#if reviewNotice}<p role="status">{reviewNotice}</p>{/if}
       {#if reviewImport && reviewProject === projectPath}
-        <div role="region" aria-label="AI review import preview">
+        <div class="import-preview" role="region" aria-label="AI review import preview">
           <p>AI-assisted review — native confirmation pending.</p>
           <p>{reviewImport.ready} questions match this book. {reviewImport.existing} already imported;
             {reviewImport.stale} have changed text; {reviewImport.otherScope} belong to other books or languages.</p>
@@ -1073,48 +1092,60 @@
           <ul>{#each reviewImport.examples as example (example.id)}
             <li>{example.chapter}:{example.verse} — {example.text}</li>
           {/each}</ul>
-          <button on:click={importReview} disabled={reviewBusy || !reviewImport.ready}>Import {reviewImport.ready} questions</button>
-          <button on:click={() => (reviewImport = null)} disabled={reviewBusy}>Cancel</button>
+          <div class="decision-row">
+            <button class="ui-btn small primary" on:click={importReview} disabled={reviewBusy || !reviewImport.ready}>Import {reviewImport.ready} questions</button>
+            <button class="ui-btn small" on:click={() => (reviewImport = null)} disabled={reviewBusy}>Cancel</button>
+          </div>
         </div>
       {/if}
-      <label class="toggle"><input type="checkbox" bind:checked={showResolved} /> Show resolved</label>
       {#if flagsError}<p role="alert">{flagsError}</p>{/if}
       {#if !flagsLoaded}
         <p class="muted">Loading…</p>
       {:else if !listedFlags.length}
         <p class="muted">No {showResolved ? "" : "open "}flags in this book. Right-click a word or a verse to flag it.</p>
       {:else}
-        <ol>
+        <ol class="card-list">
           {#each listedFlags as flag (flag.flagId)}
-            <li class:resolved={flag.status === "resolved"}>
-              <button on:click={() => onNavigate(status?.book ?? "", flag.chapter, flag.verse)}>
-                {(status?.book ?? "").toUpperCase()} {flag.chapter}:{flag.verse}{flag.verseEnd ? `–${flag.verseEnd}` : ""}
-              </button>
-              <span class="category">⚑ {flag.type}</span>
-              <span class="severity">{flag.status}</span>
+            <li class="ui-finding" class:resolved={flag.status === "resolved"}>
+              <div class="verdict">
+                <button class="ref" on:click={() => onNavigate(status?.book ?? "", flag.chapter, flag.verse)}>
+                  {(status?.book ?? "").toUpperCase()} {flag.chapter}:{flag.verse}{flag.verseEnd ? `–${flag.verseEnd}` : ""}
+                </button>
+                <span class="engine-badge category">⚑ {flag.type}</span>
+                <span class="badge severity {flag.status === 'open' ? 'badge-review' : 'badge-decided'}">{flag.status}</span>
+                <span class="when">{flag.reviewer} · {new Date(flag.createdAt).toLocaleDateString()}</span>
+              </div>
               <p class="evidence" lang={$targetLang}>{flag.text}</p>
-              {#if flag.note}<p>{flag.note}</p>{/if}
-              {#if flag.suggested}<p>Suggested: <b>{flag.suggested}</b></p>{/if}
-              <p class="muted">{flag.reviewer} · {new Date(flag.createdAt).toLocaleDateString()}</p>
-              {#if flag.status === "open"}
-                {#if flag.aiReview}
-                  <p class="muted">AI-assisted proposal. Check the text and record your conclusion.</p>
-                  {#if checkingFlag === flag.flagId && checkProject === projectPath}
-                    <label>Human check
-                      <textarea maxlength="500" bind:value={checkConclusion} placeholder="Issue confirmed, acceptable wording, style choice, or still uncertain — explain what you checked." /></label>
-                    <button on:click={() => saveFlagCheck(flag)} disabled={!checkConclusion.trim()}>Save and resolve</button>
-                    <button on:click={() => saveFlagCheck(flag, false)} disabled={!checkConclusion.trim()}>Save and keep open</button>
-                    <button on:click={() => (checkingFlag = "")}>Cancel check</button>
+              {#if flag.note}<p class="explain">{flag.note}</p>{/if}
+              {#if flag.suggested}<p class="explain">Suggested: <b>{flag.suggested}</b></p>{/if}
+              {#if flag.status === "open" && flag.aiReview}
+                <p class="muted">AI-assisted proposal. Check the text and record your conclusion.</p>
+                {#if checkingFlag === flag.flagId && checkProject === projectPath}
+                  <label class="check-box">Human check
+                    <textarea maxlength="500" bind:value={checkConclusion} placeholder="Issue confirmed, acceptable wording, style choice, or still uncertain — explain what you checked." /></label>
+                {/if}
+              {/if}
+              <div class="decision-row">
+                {#if flag.status === "open"}
+                  {#if flag.aiReview}
+                    {#if checkingFlag === flag.flagId && checkProject === projectPath}
+                      <button class="ui-btn small success" on:click={() => saveFlagCheck(flag)} disabled={!checkConclusion.trim()}>Save and resolve</button>
+                      <button class="ui-btn small" on:click={() => saveFlagCheck(flag, false)} disabled={!checkConclusion.trim()}>Save and keep open</button>
+                      <button class="ui-btn small" on:click={() => (checkingFlag = "")}>Cancel check</button>
+                    {:else}
+                      <button class="ui-btn small" on:click={() => { checkingFlag = flag.flagId; checkConclusion = ""; checkProject = projectPath; }}>Record check…</button>
+                    {/if}
                   {:else}
-                    <button on:click={() => { checkingFlag = flag.flagId; checkConclusion = ""; checkProject = projectPath; }}>Record check…</button>
+                    <button class="ui-btn small success" on:click={() => flagAction(flag, "resolved")}><UiIcon name="check" />Resolve</button>
                   {/if}
                 {:else}
-                  <button on:click={() => flagAction(flag, "resolved")}>Resolve</button>
+                  <button class="ui-btn small" on:click={() => flagAction(flag, "open")}><UiIcon name="undo" />Reopen</button>
                 {/if}
-              {:else}
-                <button on:click={() => flagAction(flag, "open")}>Reopen</button>
-              {/if}
-              <button on:click={() => flagAction(flag, "delete")}>Delete</button>
+                <span class="tools">
+                  <button class="ui-icon-btn small danger" aria-label="Delete" use:tooltip={"Delete this flag"}
+                    on:click={() => flagAction(flag, "delete")}><UiIcon name="delete" /></button>
+                </span>
+              </div>
             </li>
           {/each}
         </ol>
@@ -1132,15 +1163,17 @@
         {#if editsTotal > edits.length}<p class="muted">The newest {edits.length} of {editsTotal}.</p>{/if}
         {#each editDays as day (day.day)}
           <h3>{day.day}</h3>
-          <ol>
+          <ol class="card-list">
             {#each day.entries as entry, index (entry.timestamp + entry.chapter + entry.verse + index)}
-              <li>
-                <button on:click={() => onNavigate(status?.book ?? "", entry.chapter, entry.verse)}>
-                  {(status?.book ?? "").toUpperCase()} {entry.chapter}:{entry.verse}
-                </button>
-                <span class="category">{entry.username || "unknown"}</span>
-                <span class="severity">{new Date(entry.timestamp).toLocaleTimeString()}</span>
-                {#if entry.batchId}<span class="severity">{entry.undoes ? "undo of a change set" : "change set"}</span>{/if}
+              <li class="ui-finding">
+                <div class="verdict">
+                  <button class="ref" on:click={() => onNavigate(status?.book ?? "", entry.chapter, entry.verse)}>
+                    {(status?.book ?? "").toUpperCase()} {entry.chapter}:{entry.verse}
+                  </button>
+                  <span class="engine-badge category">{entry.username || "unknown"}</span>
+                  {#if entry.batchId}<span class="badge badge-review">{entry.undoes ? "undo of a change set" : "change set"}</span>{/if}
+                  <span class="when severity">{new Date(entry.timestamp).toLocaleTimeString()}</span>
+                </div>
                 <p class="evidence" lang={$targetLang}>{#each graphemeDiff(entry.plainBefore, entry.plainAfter) as part}{#if part.kind === "removed"}<del>{part.text}</del>{:else if part.kind === "inserted"}<ins>{part.text}</ins>{:else}{part.text}{/if}{/each}</p>
               </li>
             {/each}
@@ -1160,7 +1193,7 @@
         <ul class="words">
           {#each projectWords as entry (entry.key)}
             <li><span class="word" lang={$targetLang}>{entry.word}</span> <span class="muted">{entry.scope === "word-in-project" ? "every book" : "this book"}</span>
-              <button on:click={() => removeProjectWord(entry)}>Remove</button></li>
+              <button class="ui-btn small" on:click={() => removeProjectWord(entry)}>Remove</button></li>
           {/each}
         </ul>
       {/if}
@@ -1176,7 +1209,7 @@
       {:else if !learned.length}
         <p class="muted">Nothing learned yet. Replace one word in a verse and it appears here.</p>
       {:else}
-        <table>
+        <div class="table-box"><table>
           <thead><tr><th>Replaced</th><th>With</th><th>Times</th><th>Books</th><th>Last at</th><th></th></tr></thead>
           <tbody>
             {#each learned as fix (`${fix.old} → ${fix.new}`)}
@@ -1188,15 +1221,15 @@
                 <td>{fix.lastRef}</td>
                 <td>
                   {#if fix.enabled}
-                    <button disabled={learnedBusy} on:click={() => setLearned(fix, false)}>Forget</button>
+                    <button class="ui-btn small" disabled={learnedBusy} on:click={() => setLearned(fix, false)}>Forget</button>
                   {:else}
-                    <button disabled={learnedBusy} on:click={() => setLearned(fix, true)}>Restore</button>
+                    <button class="ui-btn small" disabled={learnedBusy} on:click={() => setLearned(fix, true)}>Restore</button>
                   {/if}
                 </td>
               </tr>
             {/each}
           </tbody>
-        </table>
+        </table></div>
       {/if}
     </section>
   {/if}
@@ -1205,13 +1238,13 @@
   {#if status && panelTab === "findings" && listScope !== "verse" && total > PAGE}
     <!-- #487: pinned to the bottom of the tab while the list scrolls. -->
     <div class="paging" class:busy>
-      <button type="button" on:click={() => turnPage(-1)} disabled={busy || pageIndex === 0}>Previous</button>
+      <button type="button" class="ui-btn small" on:click={() => turnPage(-1)} disabled={busy || pageIndex === 0}><UiIcon name="chevronLeft" />Previous</button>
       <span class="page-of">Page {pageIndex + 1} of {pageCount} · {pageStart}–{pageEnd} of {total}</span>
       <form class="goto" on:submit|preventDefault={goToPage}>
         <label>Go to <input type="number" min="1" max={pageCount} bind:value={gotoPage} aria-label="Go to page" disabled={busy} /></label>
-        <button type="submit" disabled={busy || gotoPage === null}>Go</button>
+        <button type="submit" class="ui-btn small" disabled={busy || gotoPage === null}>Go</button>
       </form>
-      <button type="button" on:click={() => turnPage(1)} disabled={busy || pageIndex >= pageCount - 1}>Next</button>
+      <button type="button" class="ui-btn small" on:click={() => turnPage(1)} disabled={busy || pageIndex >= pageCount - 1}>Next<UiIcon name="chevronRight" /></button>
     </div>
   {/if}
 </div>
@@ -1235,154 +1268,202 @@
      the filter row, chrome, at --fs-2xs. The tab is laid out by its host:
      ReviewPanel's .tab-content scrolls and pads it 10px 12px, so the root
      takes that padding back and the pinned rows, the body and the pager each
-     span the column with their own gutters. */
+     span the column with their own gutters.
+
+     #529: restyled to the Proofreading tab's look. A finding is a card
+     (.ui-finding, index.css); what is decided is a standard small button
+     (.ui-btn small), and the rest of a card's actions are small icons
+     (.ui-icon-btn small) with an instant hint. There is no rule for a bare
+     `button` any more: a scoped one outranks the shared classes, which is
+     how every button here came to look like none of the app's. Each control
+     below has its own class. */
   .language-qa { font-size: var(--fs-xs); color: var(--text); margin: -10px -12px; display: flex; flex-direction: column; min-height: 0; }
   .panel-head { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--border); }
   .state-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: var(--fs-2xs); color: var(--text-2); }
   .state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .info-btn { width: 20px; height: 20px; padding: 0; border-radius: 50%; font: italic 700 var(--fs-3xs)/1 Georgia, "Times New Roman", serif; color: var(--accent); border: 1px solid var(--accent); background: var(--surface); flex-shrink: 0; }
-  .info-btn[aria-expanded="true"] { background: var(--accent); color: white; }
+  .info-btn { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-3); cursor: pointer; }
+  .info-btn :global(svg) { width: 17px; height: 17px; }
+  .info-btn:hover, .info-btn:focus-visible, .info-btn[aria-expanded="true"] { background: var(--accent-bg); color: var(--accent); }
+  .info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .status-line { margin: 4px 0; color: var(--text-2); }
   .alert { margin: 0; padding: 2px 12px 6px; color: var(--danger); }
   .coverage-warn { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0; color: var(--warning); }
   /* #376: the (i) is a popover anchored under the state row (the sticky head
      is its containing block). It scrolls inside itself; the head never grows. */
   .about { position: absolute; top: 100%; left: 8px; right: 8px; z-index: 4; margin: 0; padding: 10px 12px;
-    background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .14); max-height: min(420px, 50vh); overflow: auto; outline: none; }
+    background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px;
+    box-shadow: 0 10px 25px rgba(25, 35, 55, .16); max-height: min(420px, 50vh); overflow: auto; outline: none; }
   .about p { margin: 4px 0; }
   .about h3 { font-size: var(--fs-2xs); margin: 10px 0 2px; }
   .about ul { margin: 2px 0; padding-left: 18px; }
-  .about li { padding: 2px 0; border: 0; }
+  .about li { padding: 2px 0; }
   .about .limitations { max-height: 120px; overflow: auto; }
   .about-head { display: flex; align-items: center; gap: 8px; }
   .about-head h3 { flex: 1; margin: 0; font-size: var(--fs-xs); }
-  .about-close { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-3); font-size: var(--fs-3xs); line-height: 1; }
+  .about-close { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; }
+  .about-close :global(svg) { width: 14px; height: 14px; }
   .about-close:hover, .about-close:focus-visible { background: var(--accent-bg); color: var(--accent); outline: none; }
   .panel-body { padding: 10px 12px; }
-  button { cursor: pointer; border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; background: var(--surface); color: inherit; }
-  button:disabled { opacity: .5; cursor: default; }
   p { margin: 8px 0; overflow-wrap: anywhere; }
-  ol { padding-left: 22px; }
-  li { padding: 8px 0; border-bottom: 1px solid var(--border, #ddd); }
   /* Target text, in the target face (#286): under --font-ui a Gurmukhi line's
      danda was drawn from Vijaya, slanted, beside letters from Nirmala UI. */
   .evidence { font-family: var(--font-target); font-size: var(--fs-md); white-space: pre-wrap; }
-  .severity, .category { margin-left: 8px; }
-  .recheck { font-weight: 600; color: var(--warning); font-size: var(--fs-2xs); }
-  .reference { font-size: var(--fs-3xs); opacity: .85; border-left: 2px solid var(--border); padding-left: 6px; }
+  .recheck { font-weight: 600; color: var(--warning); font-size: var(--fs-3xs); }
+  .reference { font-size: var(--fs-3xs); color: var(--text-2); border-left: 2px solid var(--border); padding-left: 6px; margin: 0; }
   /* The section tabs sit under the state row and stay with it. */
   .panel-tabs { display: flex; gap: 2px; padding: 0 12px; border-top: 1px solid var(--border);
     background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none;
     font-size: var(--fs-3xs); }
   .panel-tabs button { flex: 1 0 auto; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
-    padding: 8px 6px 6px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+    padding: 8px 6px 6px; font: inherit; font-weight: 700; color: var(--text-2); white-space: nowrap; cursor: pointer; }
   /* #385: the book tab carries a name of any length and is the one that gives
      way at the column's minimum width -- one line, cut with an ellipsis, the
      full name in its title. The other tabs keep their width. */
   .panel-tabs .book-tab { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .panel-tabs button:hover { color: var(--text); }
   .panel-tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
-  /* #376: the one filter row, pinned under the tabs (#178). */
-  .list-row { margin: 0; padding: 6px 12px; background: var(--surface); font-size: var(--fs-2xs); }
-  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-  .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-  .segmented button { border: 0; border-radius: 0; border-right: 1px solid var(--border); background: var(--surface); padding: 3px 8px; white-space: nowrap; }
+  .panel-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* #376: the one filter row, pinned under the tabs (#178). Its three
+     controls are one height and one shape: two segmented choices and the
+     Kinds dropdown, which is drawn as the app's filter dropdowns are. */
+  .list-row { margin: 0; padding: 7px 12px; background: var(--surface); font-size: var(--fs-2xs); }
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .segmented button { display: inline-flex; align-items: center; height: 28px; padding: 0 9px; border: 0; border-right: 1px solid var(--border); border-radius: 0;
+    background: transparent; color: var(--text-2); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
   .segmented button:last-child { border-right: 0; }
+  .segmented button:hover:not(:disabled) { color: var(--accent); }
+  .segmented button:disabled { opacity: .5; cursor: default; }
+  .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .segmented button[aria-selected="true"], .segmented button[aria-checked="true"] { background: var(--accent-bg); color: var(--accent); font-weight: 700; }
   .scope-count { display: inline-block; min-width: 16px; margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--warning-bg); color: var(--warning); font-size: var(--fs-3xs); font-weight: 700; line-height: 16px; text-align: center; }
   .scope-count.none { background: var(--surface-2, var(--border)); color: inherit; opacity: .7; }
-  .segmented button[aria-selected="true"], .segmented button[aria-checked="true"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
   .kinds { position: relative; }
-  .kinds-btn { padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+  .kinds-btn { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 6px 0 11px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px;
+    background: var(--surface); color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+  .kinds-btn:hover { border-color: var(--accent); }
+  .kinds-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .kinds-btn[aria-expanded="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
-  .legend { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; min-width: 220px; max-width: min(360px, calc(100vw - 32px));
+  .chevron { display: inline-grid; place-items: center; color: var(--text-2); transition: transform .15s; }
+  .chevron.open { transform: rotate(180deg); color: var(--accent); }
+  .chevron :global(svg) { width: 15px; height: 15px; }
+  .legend { position: absolute; top: calc(100% + 5px); left: 0; z-index: 3; min-width: 220px; max-width: min(360px, calc(100vw - 32px));
     max-height: min(320px, 50vh); overflow: auto; padding: 8px; background: var(--surface); border: 1px solid var(--border-strong);
-    border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); display: flex; flex-wrap: wrap; gap: 4px; }
-  .legend .clear { font-size: var(--fs-3xs); color: var(--accent); align-self: center; }
-  .legend button { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-3xs); padding: 2px 8px; }
-  .legend button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+    border-radius: 10px; box-shadow: 0 10px 25px rgba(25, 35, 55, .16); display: flex; flex-wrap: wrap; gap: 4px; }
+  .legend button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-3xs); cursor: pointer; }
+  .legend button:hover { border-color: var(--accent); }
+  .legend button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); color: var(--text); }
+  .legend .clear { border-color: transparent; color: var(--accent); font-weight: 700; }
   .legend .swatch { background: none; padding: 0 2px; font-size: var(--fs-3xs); }
   .legend .n { color: var(--text-3); font-variant-numeric: tabular-nums; }
-  /* The cards: ReviewPanel's finding card, one per listed finding, with the
-     verse's own actions (#487). */
-  .cards { list-style: none; padding: 0; margin: 0; }
-  .cards > li { border-bottom: 0; }
-  .finding { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 10px; }
-  .finding:first-child { border-top: none; padding-top: 0; margin-top: 0; }
-  .verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; }
-  .ref { font-size: var(--fs-3xs); font-weight: 700; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); white-space: nowrap; }
-  .ref:hover, .ref:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
-  .badge { font-size: var(--fs-2xs); font-weight: 700; padding: 3px 8px; border-radius: 5px; flex-shrink: 0; }
+  /* The cards: one per listed finding, with the verse's own actions (#487).
+     The card itself is .ui-finding. */
+  .cards, .card-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; }
+  .ref { padding: 1px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-2xs); font-weight: 700; white-space: nowrap; cursor: pointer; }
+  .ref:hover { background: var(--accent-bg); }
+  .ref:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .badge { font-size: var(--fs-3xs); font-weight: 600; padding: 1px 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
   .badge-wrong { background: var(--danger-bg); color: var(--danger); }
   .badge-review { background: var(--warning-bg); color: var(--warning); }
   .badge-decided { background: var(--success-bg); color: var(--success); text-transform: capitalize; }
-  .check-id { font-size: var(--fs-xs); color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
-  .engine-badge { font-size: var(--fs-3xs); font-weight: 700; text-transform: capitalize; color: var(--accent); background: var(--accent-bg); padding: 2px 7px; border-radius: 999px; flex-shrink: 0; }
+  .check-id { font-size: var(--fs-3xs); color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
+  .engine-badge { font-size: var(--fs-3xs); font-weight: 600; text-transform: capitalize; color: var(--accent); background: var(--accent-bg); padding: 1px 8px; border-radius: 999px; flex-shrink: 0; }
   .engine-badge.where { text-transform: none; font-style: italic; }
-  .explain { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.6; margin: 0 0 8px; }
+  .when { margin-left: auto; color: var(--text-3); font-size: var(--fs-3xs); white-space: nowrap; }
+  .explain { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.5; margin: 0; }
   .explain .message { margin-left: .4em; }
-  .decision-row { display: flex; flex-wrap: wrap; gap: 6px; }
-  .decision-row button { flex: 1 1 auto; padding: 7px; font-size: var(--fs-xs); font-weight: 700; border-radius: 6px; border: none; cursor: pointer; }
-  .decision-row button:disabled { opacity: .55; cursor: not-allowed; }
-  .ignore { background: #F5EBFC; color: #9333EA; }
-  .flag { background: var(--flag-bg); color: var(--flag); }
-  .edit-inline { background: var(--accent-bg); color: var(--accent); }
-  .history-toggle { flex: 0 1 auto; }
-  .sugg-tag { margin-left: 0.4em; color: var(--text-3); font-size: var(--fs-2xs); font-weight: 400; }
-  .apply-row { display: flex; align-items: center; gap: 0; margin-top: 8px; }
-  .apply-label { font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); margin-right: 8px; white-space: nowrap; }
-  .apply-row button { flex: 1; padding: 5px 0; font-size: var(--fs-2xs); font-weight: 600; color: var(--text-2);
-    background: var(--surface); border: 1px solid var(--border-strong); border-left-width: 0; border-radius: 0; cursor: pointer; }
-  .apply-row button:first-of-type { border-left-width: 1px; border-radius: 6px 0 0 6px; }
-  .apply-row button:last-of-type { border-radius: 0 6px 6px 0; }
-  .apply-row button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .action-notice { margin: 0 0 6px; font-size: var(--fs-xs); color: var(--text-3); }
+  .finding p, .card-list p { margin: 0; }
+  .finding details { font-size: var(--fs-2xs); color: var(--text-2); }
+  .finding summary { cursor: pointer; font-weight: 600; }
+  /* A card's actions: words for what is decided, then the small icons. */
+  .decision-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+  .decision-row :global(.ui-btn) { gap: 5px; font-weight: 700; max-width: 100%; }
+  .decision-row :global(.ui-btn svg) { width: 14px; height: 14px; flex: none; }
+  .tools { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+  .tools .flag { color: var(--flag); }
+  .tools .flag:hover:not(:disabled), .tools .flag:focus-visible { background: var(--flag-bg); color: var(--flag); }
+  .tools .history-toggle[aria-expanded="true"] { background: var(--accent-bg); color: var(--accent); }
+  .sugg-tag { margin-left: 0.4em; color: var(--text-3); font-size: var(--fs-3xs); font-weight: 400; }
+  /* Where a suggestion is applied: one small segmented choice. */
+  .apply-row { display: flex; align-items: center; gap: 8px; }
+  .apply-label { font-size: var(--fs-3xs); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+  .apply-row button { height: 26px; padding: 0 9px; font: inherit; font-size: var(--fs-3xs); font-weight: 600; color: var(--text-2);
+    background: var(--surface); border: 1px solid var(--border-strong); border-left-width: 0; border-radius: 0; white-space: nowrap; cursor: pointer; }
+  .apply-row button:first-of-type { border-left-width: 1px; border-radius: 8px 0 0 8px; }
+  .apply-row button:last-of-type { border-radius: 0 8px 8px 0; }
+  .apply-row button:hover { color: var(--accent); }
+  .apply-row button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  .apply-row button.on + button { border-left-width: 0; }
+  .apply-row button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .action-notice { margin: 0 0 6px; font-size: var(--fs-2xs); color: var(--text-3); }
   .action-notice.failed { color: var(--danger); }
   .none { color: var(--text-3); }
-  .decided { margin-top: 12px; }
-  .decided summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
-  .decided-card { opacity: .75; }
+  .decided { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .decided summary { cursor: pointer; font-weight: 700; font-size: var(--fs-xs); color: var(--text-2); }
+  .decided-card { background: var(--surface-2); margin-top: 8px; }
   /* #487: the pager, pinned to the bottom of the tab. */
   .paging { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px;
     padding: 6px 12px; background: var(--surface); border-top: 1px solid var(--border); font-size: var(--fs-2xs); }
   .paging.busy { opacity: .7; }
+  .paging :global(.ui-btn) { gap: 3px; }
+  .paging :global(.ui-btn svg) { width: 14px; height: 14px; }
   .page-of { color: var(--text-2); white-space: nowrap; }
-  .goto { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
-  .goto input { width: 52px; padding: 2px 4px; }
-  .dictionary h3 { font-size: var(--fs-2xs); margin: 10px 0 4px; }
-  .flags .toggle { display: flex; gap: 6px; align-items: center; }
-  .book-words .tick-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
-  .book-words input[type="number"] { width: 48px; }
-  .book-words .table-box { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
-  .book-words table { width: 100%; border-collapse: collapse; }
-  .book-words th { position: sticky; top: 0; background: var(--surface); text-align: left; font-size: var(--fs-3xs);
-    color: var(--text-3); padding: 4px; border-bottom: 1px solid var(--border); }
-  .book-words td { padding: 3px 4px; border-bottom: 1px solid var(--border); }
-  .book-words td.word { font-family: var(--font-target); font-size: var(--fs-sm); }
-  .book-words tr.added td { opacity: .55; }
-  .link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; }
-  .dictionary .words { list-style: none; padding: 0; margin: 0; }
-  .dictionary .words li { display: flex; gap: 8px; align-items: center; padding: 3px 0; border: 0; }
-  .dictionary .words .word { font-family: var(--font-target); font-size: var(--fs-sm); }
-  .flags li.resolved { opacity: .7; }
+  .goto { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .goto label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+  /* The panel's small fields: one height, one border, the accent on focus. */
+  input[type="number"], select, textarea { box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-2xs); }
+  input[type="number"], select { height: 28px; padding: 0 8px; }
+  input[type="number"] { width: 60px; }
+  input[type="number"]:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
+  input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+  textarea { display: block; width: 100%; min-height: 64px; margin-top: 4px; padding: 6px 8px; resize: vertical; }
+  /* Words in the book. */
+  .tick-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 8px 0; }
+  .tick-row label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .tick-row :global(.ui-btn svg) { width: 14px; height: 14px; }
+  .table-box { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-2xs); }
+  th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); text-align: left; font-size: var(--fs-3xs); font-weight: 650;
+    color: var(--text-2); padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr td { transition: background .12s; }
+  tbody tr:hover td { background: var(--accent-bg); }
+  td.word { font-family: var(--font-target); font-size: var(--fs-sm); }
+  tr.added td { opacity: .55; }
+  .link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; cursor: pointer; }
+  .link:hover, .link:focus-visible { color: var(--accent); outline: none; }
+  /* Flags. */
+  .tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; }
+  .toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .import-preview { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+  .import-preview ul { margin: 4px 0 8px; padding-left: 18px; }
+  .check-box { display: block; font-size: var(--fs-2xs); font-weight: 600; color: var(--text-2); }
+  .flags li.resolved { background: var(--surface-2); }
   .walk-status { margin: 0; font-size: var(--fs-3xs); color: var(--text-2); }
   .walk-status:empty { display: none; }
-  .edits h3 { font-size: var(--fs-2xs); margin: 10px 0 2px; }
+  /* Edits. */
+  .edits h3 { font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); margin: 12px 0 6px; }
   .edits del { background: var(--danger-bg); color: var(--danger); }
   .edits ins { background: var(--success-bg); color: var(--success); text-decoration: none; }
-  .dictionary table { width: 100%; border-collapse: collapse; }
-  .dictionary th { text-align: left; font-size: var(--fs-3xs); color: var(--text-3); padding: 4px; border-bottom: 1px solid var(--border); }
-  .dictionary td { padding: 4px; border-bottom: 1px solid var(--border); }
-  .dictionary td.word { font-family: var(--font-target); font-size: var(--fs-sm); }
+  /* Dictionary. */
+  .dictionary h3 { font-size: var(--fs-xs); font-weight: 700; margin: 12px 0 6px; }
+  .dictionary .words { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .dictionary .words li { display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .dictionary .words li :global(.ui-btn) { margin-left: auto; }
+  .dictionary .words .word { font-family: var(--font-target); font-size: var(--fs-sm); }
   .dictionary tr.forgotten td { opacity: .55; }
   .dictionary tr.forgotten td.word { text-decoration: line-through; }
   .notice { font-weight: 600; }
-  .muted { opacity: .75; }
-  .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+  .muted { color: var(--text-2); font-size: var(--fs-2xs); }
+  .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
   .scope h3 { font-size: var(--fs-3xs); margin: 0 0 4px; }
   .scope ul { margin: 0; padding-left: 16px; }
-  .scope li { padding: 2px 0; border: 0; }
-  .scope .reason { display: block; font-size: var(--fs-3xs); opacity: .75; }
+  .scope li { padding: 2px 0; }
+  .scope .reason { display: block; font-size: var(--fs-3xs); color: var(--text-2); }
   .scope p { grid-column: 1 / -1; margin: 4px 0 0; }
   @media (max-width: 480px) { .scope { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .segmented button, .kinds-btn, .chevron, tbody tr td { transition: none; } }
 </style>

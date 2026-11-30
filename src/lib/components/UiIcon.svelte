@@ -41,6 +41,12 @@
     proofreadReport: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5ZM14 3v5h5M9 12h4M9 16.5l1.8 1.8 4-4.3",
     // #528: a sheet of rows and columns, the toolkit's workbook for a book.
     workbook: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14",
+    // #529: the small actions at the foot of a finding's card.
+    flag: "M5 21V4M5 4h12l-2.5 4 2.5 4H5",
+    copy: "M9 9h11v11H9zM5 15V4h11",
+    search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 21 21",
+    history: "M12 7v5l3.5 2M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5",
+    dictionaryAdd: "M6 3h11a1 1 0 0 1 1 1v17H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1ZM11.5 8v6M8.5 11h6",
     rebuild: "M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M18.5 2v4h-4M5.5 22v-4h4",
     addBooks: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5ZM14 3v5h5M12 11v6M9 14h6",
     back: "m12 5-7 7 7 7M5 12h15",

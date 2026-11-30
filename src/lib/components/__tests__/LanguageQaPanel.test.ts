@@ -98,7 +98,7 @@ it("narrows the list to the kinds still ticked and exposes the reference evidenc
       range: "MAT 5:3–7:27", openingText: "“Blessed", closingText: "It fell.”" } });
   statusCall.mockResolvedValue(snapshot({ findings: [finding], categoryCounts: { quotation: 1, typo: 2 } }));
   await openBook();
-  await fireEvent.click(await screen.findByRole("button", { name: "Kinds · 2 ▾" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Kinds · 2" }));
   await fireEvent.click(await screen.findByRole("button", { name: /Possible typo/ }));
   await waitFor(() => expect(statusCall).toHaveBeenLastCalledWith("C:/project", 0, 50, "findings", { categories: ["quotation"] }));
   expect(await screen.findByText("Reference evidence · English local")).toBeTruthy();
@@ -383,7 +383,7 @@ describe("Language QA tab (#487)", () => {
     expect(row.contains(screen.getByRole("tablist", { name: "Language QA lists" }))).toBe(true);
     expect(row.contains(screen.getByRole("radiogroup", { name: "Show findings for" }))).toBe(true);
     // Kinds is a dropdown: closed, the checklist is not in the page.
-    const kinds = screen.getByRole("button", { name: "Kinds · 2 ▾" });
+    const kinds = screen.getByRole("button", { name: "Kinds · 2" });
     expect(row.contains(kinds)).toBe(true);
     expect(screen.queryByRole("group", { name: "Kinds of finding" })).toBeNull();
     await fireEvent.click(kinds);
@@ -397,7 +397,7 @@ describe("Language QA tab (#487)", () => {
     // Unticking one leaves it out; the engine is asked for the rest.
     await fireEvent.click(typo);
     expect(typo.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("button", { name: "Kinds · 1 of 2 ▾" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kinds · 1 of 2" })).toBeTruthy();
     await waitFor(() => expect(statusCall).toHaveBeenLastCalledWith("C:/project", 0, 50, "findings", { categories: ["sandhi"] }));
     await fireEvent.click(screen.getByRole("button", { name: "All" }));
     expect(typo.getAttribute("aria-pressed")).toBe("true");
@@ -406,7 +406,7 @@ describe("Language QA tab (#487)", () => {
     // Escape closes the dropdown and gives focus back to its button.
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("group", { name: "Kinds of finding" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Kinds · 2 ▾" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Kinds · 2" }));
   });
 
   it("with every kind unticked the list is empty and nothing is asked of the engine", async () => {
@@ -465,12 +465,12 @@ describe("Language QA tab (#487)", () => {
     await screen.findByText("Ignored before.");
     expect(statusCall).toHaveBeenLastCalledWith("C:/project", 0, 50, "recheck");
     expect(screen.getByText("Re-check", { selector: ".recheck" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "⊘ Ignore" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ignore" })).toBeTruthy();
     await fireEvent.click(screen.getByRole("tab", { name: "False positives (2)" }));
     await screen.findByText("Also fine.");
     expect(statusCall).toHaveBeenLastCalledWith("C:/project", 0, 50, "falsePositives");
     expect(screen.queryByText("Ignored before.")).toBeNull();
-    expect(screen.queryByRole("button", { name: "⊘ Ignore" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ignore" })).toBeNull();
     expect(screen.queryByRole("button", { name: "False positive" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(2);
   });
@@ -648,7 +648,24 @@ describe("Language QA tab: the card's actions on a listed finding (#487)", () =>
     await openBook();
     const card = (await screen.findByText("Possible missing வல்லினம்.")).closest("[data-lqa-id]") as HTMLElement;
     expect(card.getAttribute("data-lqa-id")).toBe("b1");
-    for (const name of [/^Use “அந்தக் காகம்”/, "⊘ Ignore", "False positive", "⚑ Flag…", "Copy", "Search", "History"]) {
+    // #529: what is decided is a standard small button with its words; what is
+    // done now and then is a small icon with its name and an instant hint.
+    for (const name of [/^Use “அந்தக் காகம்”/, "Ignore", "False positive"]) {
+      const classes = [...within(card).getByRole("button", { name }).classList];
+      expect(classes).toEqual(expect.arrayContaining(["ui-btn", "small"]));
+    }
+    expect([...within(card).getByRole("button", { name: /^Use “அந்தக் காகம்”/ }).classList]).toContain("success");
+    expect([...within(card).getByRole("button", { name: "Ignore" }).classList]).toContain("danger");
+    for (const name of ["Flag…", "Copy", "Search", "History"]) {
+      const tool = within(card).getByRole("button", { name });
+      expect([...tool.classList]).toEqual(expect.arrayContaining(["ui-icon-btn", "small"]));
+      expect(tool.textContent?.trim()).toBe("");
+      await fireEvent.mouseEnter(tool);
+      expect(screen.getByRole("tooltip").textContent).toMatch(new RegExp(`^${name.replace("…", "")}`));
+      await fireEvent.mouseLeave(tool);
+    }
+    expect([...card.classList]).toContain("ui-finding");
+    for (const name of [/^Use “அந்தக் காகம்”/, "Ignore", "False positive", "Flag…", "Copy", "Search", "History"]) {
       expect(within(card).getByRole("button", { name })).toBeTruthy();
     }
     expect(within(card).getByRole("button", { name: "PHP 2:7" })).toBeTruthy();
@@ -657,7 +674,7 @@ describe("Language QA tab: the card's actions on a listed finding (#487)", () =>
     expect(within(card).getByRole("radiogroup", { name: "Apply a suggestion to" })).toBeTruthy();
     let release: (value: unknown) => void = () => {};
     decideCall.mockReturnValue(new Promise((resolve) => { release = resolve; }));
-    await fireEvent.click(within(card).getByRole("button", { name: "⊘ Ignore" }));
+    await fireEvent.click(within(card).getByRole("button", { name: "Ignore" }));
     expect(document.querySelector('[data-lqa-id="b1"]')).toBeNull();
     expect(screen.getByText("Occurrence ignored.")).toBeTruthy();
     expect(decideCall).toHaveBeenCalledWith("2", "7", "b1", "ignored", undefined, expect.objectContaining({ source: "languageQa" }));
