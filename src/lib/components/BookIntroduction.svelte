@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { waitWords } from "../holdWords";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { bridge } from "../api/bridgeClient";
@@ -158,7 +159,7 @@
                     aria-label={`${piece.note.kind === "xref" ? "Cross reference" : "Footnote"}: ${piece.note.text}`}
                   >{piece.note.kind === "xref" ? "x" : "f"}</button>{:else if piece.kind === "text"}{#if piece.seg.styles?.length}<span class={styleClasses(piece.seg.styles)}>{piece.seg.text}</span>{:else}{piece.seg.text}{/if}{/if}{/each}</span><button
                 type="button" class="ui-icon-btn intro-edit-btn" disabled={busy}
-                use:tooltip={busy ? "Wait for background checking to finish before editing" : `Edit this ${kindOf(entry.tag)}`}
+                use:tooltip={busy ? `${$waitWords} before editing` : `Edit this ${kindOf(entry.tag)}`}
                 aria-label={`Edit the ${kindOf(entry.tag)}: ${entry.display.plain}`}
                 on:click={() => start(entry)}
               ><UiIcon name="rename" /></button>

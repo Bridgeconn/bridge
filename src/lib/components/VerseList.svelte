@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { PROOFREADING_HOLD, waitWords } from "../holdWords";
+  import { proofreadingRunning } from "../proofreading";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { savedBookWorkspace, rememberScroll, flushWorkspace } from "../projectWorkspace";
@@ -384,7 +386,8 @@
 
   function buildVerseMenuActions(verse: string, hasSelection = false,
     word: { word: string; start: number; end: number } | null = null) {
-    const busyTitle = "Wait for background checking, editing or a running AI review to finish";
+    const busyTitle = $proofreadingRunning ? PROOFREADING_HOLD
+      : "Wait for background checking, editing or a running AI review to finish";
     const alreadyEditingThis = $editingChapter === $currentChapter && $editingVerse === verse;
     const editBlocked = $checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey);
     const editDisabled = editBlocked || alreadyEditingThis;
@@ -438,7 +441,7 @@
         disabled: editDisabled,
         title: alreadyEditingThis
           ? "This verse is already being edited."
-          : editBlocked ? "Wait for background checking to finish before editing" : "Edit this verse",
+          : editBlocked ? `${$waitWords} before editing` : "Edit this verse",
       },
       {
         id: "change-history",
@@ -1428,7 +1431,7 @@
             class="ui-icon-btn row-btn edit-pencil"
             disabled={$checkingProgress.running || $editSaving || Boolean($recheckingKey)}
             use:tooltip={$checkingProgress.running || $editSaving || $recheckingKey
-              ? "Wait for background checking to finish before editing"
+              ? `${$waitWords} before editing`
               : "Edit verse"}
             aria-label={`Edit verse ${v}`}
             on:click|stopPropagation={() => beginEditFromList(v)}
@@ -1439,7 +1442,7 @@
             class="ui-icon-btn row-btn alignment-state {alignmentStatus}"
             disabled={$checkingProgress.running || $editSaving || Boolean($recheckingKey)}
             use:tooltip={$checkingProgress.running || $editSaving || $recheckingKey
-              ? "Wait for background checking to finish before aligning"
+              ? `${$waitWords} before aligning`
               : `Alignment: ${alignmentStatusLabel(alignmentStatus)}. Click to open Align Words`}
             aria-label={`Alignment ${alignmentStatusLabel(alignmentStatus)} for verse ${v}. Open Align Words.`}
             on:click|stopPropagation={() => openAlignmentFromList(v)}

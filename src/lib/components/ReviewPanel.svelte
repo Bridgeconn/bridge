@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { waitWords } from "../holdWords";
   import { getContext as getSvelteContext } from "svelte";
   const bridge = getSvelteContext("panel-window") ? bindReviewProject(bridgeApi, getStore(project)?.path || "__no_project__") : bridgeApi;
   import PanelHeader from "./PanelHeader.svelte";
@@ -774,7 +775,7 @@
             <div class="greek-room-run">
               <button type="button" class="run-greek-room"
                 disabled={!$selectedVerse || greekRoomChecking || $checkingProgress.running || Boolean($editingChapter) || $editSaving}
-                title={$checkingProgress.running ? "Wait for background checking to finish" : "Run Greek Room's checks on this verse"}
+                title={$checkingProgress.running ? $waitWords : "Run Greek Room's checks on this verse"}
                 on:click={runGreekRoomHere}>{greekRoomRan ? "Run Greek Room again" : "Run Greek Room on this verse"}</button>
               {#if greekRoomChecking}
                 <span class="live"><span class="spin" /> running</span>
@@ -824,7 +825,7 @@
                     class="edit-inline"
                     on:click={() => acceptAndEdit(f)}
                     disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey)}
-                    title={$checkingProgress.running ? "Wait for background checking to finish before editing" : "Edit this verse and mark this finding accepted"}
+                    title={$checkingProgress.running ? `${$waitWords} before editing` : "Edit this verse and mark this finding accepted"}
                   >✎ Accept and edit</button>
                   <button class="ignore" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "ignored")}>⊘ Ignore</button>
                 </div>
@@ -885,7 +886,7 @@
                       class="edit-inline"
                       on:click={() => editFinding(f)}
                       disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey)}
-                      title={$checkingProgress.running ? "Wait for background checking to finish before editing" : "Edit this verse"}
+                      title={$checkingProgress.running ? `${$waitWords} before editing` : "Edit this verse"}
                     >✎ Edit verse</button>
                     <button class="undo-ignore" disabled={decisionSaveState[f.id] === "saving"} on:click={() => decide(f.id, "open")}>↺ Undo ignore</button>
                   </div>

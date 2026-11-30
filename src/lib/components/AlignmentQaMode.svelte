@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { PROOFREADING_HOLD } from "../holdWords";
+  import { proofreadingRunning } from "../proofreading";
   import QaFindingDetail from "./QaFindingDetail.svelte";
   import QaFindingList from "./QaFindingList.svelte";
   import FindingContextMenu from "./FindingContextMenu.svelte";
@@ -333,7 +335,9 @@
       return;
     }
     if (!requestCrossVerse(target.chapter, target.verses)) {
-      announce("Wait for background checking or saving to finish before opening cross-verse alignment.", "warn");
+      announce($proofreadingRunning
+        ? `${PROOFREADING_HOLD} before opening cross-verse alignment.`
+        : "Wait for background checking or saving to finish before opening cross-verse alignment.", "warn");
     }
   }
 

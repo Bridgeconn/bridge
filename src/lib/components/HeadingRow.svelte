@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { waitWords } from "../holdWords";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { bridge } from "../api/bridgeClient";
@@ -107,7 +108,7 @@
     aria-labelledby={textId} lang={$targetLang} dir={$targetDir}>
     <span id={textId} class="heading-text">{heading.text}</span><button
       type="button" class="ui-icon-btn heading-edit-btn" disabled={busy}
-      use:tooltip={busy ? "Wait for background checking to finish before editing" : `Edit this ${kind}`}
+      use:tooltip={busy ? `${$waitWords} before editing` : `Edit this ${kind}`}
       aria-label={`Edit the ${kind}: ${heading.text}`}
       on:click|stopPropagation={start}
     ><UiIcon name="rename" /></button>

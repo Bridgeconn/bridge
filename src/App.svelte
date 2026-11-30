@@ -105,6 +105,9 @@
   // #210: while a lazy sibling is prepared on the worker, which chapter it is on.
   let openingDetail = "";
   let bookOpenError = "";
+  /** A book switch that was not tried because a run holds the app (#528):
+   *  shown as it is, without "Could not open book", which read as a fault. */
+  let bookOpenNotice = "";
   let droppedPath = "";
   let dropSequence = 0;
   let draggingOver = false;
@@ -346,7 +349,7 @@
         return;
       }
       if (destination.path !== $project.path && !(await switchBook(destination.path, false))) {
-        await rejectNavigation(candidate.requestId, `Bridge could not open the book requested by ${source}: ${bookOpenError || candidate.reference}.`);
+        await rejectNavigation(candidate.requestId, `Bridge could not open the book requested by ${source}: ${bookOpenError || bookOpenNotice || candidate.reference}.`);
         return;
       }
       let valid = $project?.chapters.includes(chapter) ?? false;
@@ -486,6 +489,8 @@
   // #505: a proofreading run holds the app the same way, through the same
   // strip (bindCollectionStrip), and is let go of with the project.
   $: if (!$project || !opened) stopProofreading();
+  // #528: the notice of a held book switch goes with the run that held it.
+  $: if (bookOpenNotice && !$collectionQaRunning && !$proofreadingRunning) bookOpenNotice = "";
   // #279: the signed-in user's role on the open project, re-read when the
   // project or the user changes (a role set in Settings > Users refreshes it too).
   $: projectRoleKey = $project && opened && engineStatus === "ready" ? `${$project.path}|${$localUserId}` : "";
@@ -1207,11 +1212,13 @@
     if (!$project || openingBook) return false;
     if (path === $project.path) return true;
     if ($collectionQaRunning) {
-      bookOpenError = "Collection QA is running. Pause or cancel it before switching books.";
+      bookOpenError = "";
+      bookOpenNotice = "Collection QA is running. Pause or cancel it before switching books.";
       return false;
     }
     if ($proofreadingRunning) {
-      bookOpenError = "A proofreading run is in progress. Cancel it, or wait for it, before switching books.";
+      bookOpenError = "";
+      bookOpenNotice = "A proofreading run is in progress. Books cannot be switched until it ends: wait for it, or cancel it.";
       return false;
     }
     const siblings = $project.importedProjects;
@@ -1220,6 +1227,7 @@
     openingBook = destination?.bookName ?? "book";
     openingDetail = "";
     bookOpenError = "";
+    bookOpenNotice = "";
     perfResponded("book.switch");
     try {
       await stopActiveJob();
@@ -1828,6 +1836,13 @@
       <span class="check-message">Could not open book: {bookOpenError}</span>
       <span class="grow" />
       <button class="progress-action" on:click={() => (bookOpenError = "")}>Dismiss</button>
+    </div>
+  {:else if bookOpenNotice}
+    <!-- #528: nothing failed. The switch waits for the run that holds the app. -->
+    <div class="progress-row check-notice" role="status">
+      <span class="check-message">{bookOpenNotice}</span>
+      <span class="grow" />
+      <button class="progress-action" on:click={() => (bookOpenNotice = "")}>Dismiss</button>
     </div>
   {:else if $checkingProgress.running && screen !== "dashboard"}
     <!-- The dashboard shows a run in its own cards: Collection QA in the

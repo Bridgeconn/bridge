@@ -29291,3 +29291,53 @@ spinner, the still rings, a finished book's icon appearing without waiting for
 the run, its report opening while another book is read. Cancel during
 "Reading chapters": the run stops within a second or so. Proofread again on a
 book, cancelled: the old report is still there.
+
+## 2026-12-01 — #528: what a held control says during a proofreading run (wording only)
+
+Two more reports from the team, with photographs: opening a book says "Could
+not open book: A proofreading run is in progress...", and the alignment button
+says "Wait for background checking to finish before aligning". Joel asked
+whether these are faults.
+
+**They are the rule, not faults.** `docs/DECISIONS.md` (2026-11-25, #505): "The
+app is read-only while it runs, as during Collection QA." A proofreading run
+sets the same flag a check job does (`collectionStrip`), which holds editing,
+aligning and the checks, and `switchBook` refuses while one is active. The
+engine itself refuses only a check and Collection QA during a run: the rest of
+the hold is the frontend's. What was wrong was the words: "background
+checking" is not what a proofreading run is, and "Could not open book" reads
+as a failure.
+
+**Changed: the words, nothing else** (Joel chose this of two options).
+- `holdWords.ts`: `waitWords` is "A proofreading run is in progress: wait for
+  it or cancel it" while one runs and "Wait for background checking to finish"
+  otherwise. Used by every held control that said the latter: the verse's Edit
+  and Align (the row buttons and the right-click menu), a heading's and an
+  introduction line's Edit, the Review panel's Run Greek Room, Accept and edit
+  and Edit verse, and the cross-verse alignment's refusal.
+- `App.svelte`: a book switch held by a run (proofreading or Collection QA) is
+  now `bookOpenNotice`, shown as its own sentence without "Could not open
+  book:", and it goes when the run ends. A switch that really failed still
+  says "Could not open book:".
+- What is held, and for how long, is exactly as before.
+
+**Not done, by choice: letting people work during a run.** The other option
+was to allow switching books, editing and aligning while a run goes on. It
+would change the decision quoted above, and three things would need checking
+first: a verse edited mid-run gets findings about its older wording;
+`.bridge/collection.json` is rewritten for each finished book with no lock;
+and a run prepares never-opened books at its start, when opening the same book
+could collide. Left for its own issue after #528, if the team wants it.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1596 tests passed (three new, `HoldWords.test.ts`: the words in each
+state, a held Edit saying so and still held, the old words for an ordinary
+check). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python or Rust file
+changed, so the sidecars Joel last built are current. The desktop app.
+
+**Not verified, for Joel in the desktop app.** During a run: the hint on a
+verse's Edit and Align, and the line at the top when another book is picked,
+which should not say "Could not open book" and should go when the run ends.
+`App.svelte`'s notice has no test that drives it.
