@@ -908,7 +908,7 @@
         <div class="tab-panel" role="tabpanel" data-tab="proofread" hidden={activeTab !== "proofread"}>
           {#key $project.path}
             <ProofreadingReviewTab bookId={$project.bookId ?? ""} chapter={$currentChapter} verse={$selectedVerse ?? ""}
-              active={activeTab === "proofread"} {onNavigate} bind:verseCount={proofCount} />
+              active={activeTab === "proofread"} {onNavigate} canEdit={!panelWindow} bind:verseCount={proofCount} />
           {/key}
         </div>
       {/if}

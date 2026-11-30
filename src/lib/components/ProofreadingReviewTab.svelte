@@ -6,10 +6,15 @@
    *  first. Each finding's reference opens its verse and lights the words
    *  the finding quotes.
    *
-   *  Reading only. A proofreading finding is a row in a report: this tab
-   *  shows the rows, as the dashboard does. It gives them no status, applies
-   *  none, and turns none into a check finding; the other tabs' findings and
-   *  their decisions are a different thing and are not mixed with these.
+   *  A proofreading finding is a row in a report: this tab shows the rows,
+   *  as the dashboard does, and turns none into a check finding; the other
+   *  tabs' findings and their decisions are a different thing and are not
+   *  mixed with these. It writes nothing and stores nothing. Accept (Joel
+   *  for the team, 2026-11-30, docs/DECISIONS.md) opens the finding's verse
+   *  in the verse editor with the proposal in place of the quoted words: the
+   *  reviewer changes it if they wish and saves it there, as any edit, or
+   *  cancels. Whether a proposal has been taken is read off the verse's
+   *  text, so there is no decision to keep.
    *
    *  It asks the engine itself (proofreading.report for the book's recorded
    *  run, proofreading.rows for its findings) and only once the tab is on
@@ -24,7 +29,10 @@
   import {
     isIntroduction, proofreadingArrivals, proofreadingTarget, sameVerse, severityTone,
   } from "../proofreadingPanelUi";
-  import { revealProofreadingText } from "../proofreadingReveal";
+  import { clearProofreadingHighlight, revealProofreadingText } from "../proofreadingReveal";
+  import { isVerseTextFinding, openProofreadingProposal, proposalState } from "../proofreadingAccept";
+  import { checkingProgress, verseTexts } from "../stores";
+  import { editingVerse } from "../verseEditor";
   import type { ProofreadingReportBook, ProofreadingRow } from "../types/proofreading";
 
   export let bookId = "";
@@ -39,6 +47,10 @@
   /** Opens a verse in the editor; a promise, when it gives one, is waited for
    *  before the finding's words are looked for in the text. */
   export let onNavigate: (book: string, chapter: string, verse: string) => void | Promise<unknown> = () => {};
+  /** The verse editor is in this window. False in a Review panel moved to its
+   *  own window, where an edit opened here would not be the reader's: Accept
+   *  is not offered there. */
+  export let canEdit = true;
 
   const SEVERITIES = ["High", "Medium", "Low"] as const;
   const PAGE = 50;
@@ -115,6 +127,24 @@
     return `${n.toLocaleString()} ${n === 1 ? "finding" : "findings"}`;
   }
 
+  // Where each proposal stands, read from the verses that are loaded: no
+  // record of it is kept anywhere.
+  $: states = new Map(rows.map((row) => [row.id, proposalState(row, $verseTexts)]));
+  $: acceptBlocked = $checkingProgress.running ? "A check or a run is in progress"
+    : $editingVerse ? "Save or cancel the verse you are editing first" : "";
+  /** What the last Accept did, under the card it was pressed on. */
+  let acceptNote: { id: string; text: string } | null = null;
+
+  async function accept(row: ProofreadingRow): Promise<void> {
+    acceptNote = null;
+    clearProofreadingHighlight();
+    if (chapter !== row.chapter || !sameVerse(row.verse, verse)) {
+      await onNavigate(row.book || bookId, row.chapter, row.verse);
+    }
+    const outcome = await openProofreadingProposal(row);
+    acceptNote = { id: row.id, text: outcome.message };
+  }
+
   async function open(row: ProofreadingRow): Promise<void> {
     const target = proofreadingTarget(row);
     await onNavigate(row.book || bookId, target.chapter, target.verse);
@@ -148,7 +178,9 @@
       <section aria-label="Proofreading findings on this verse">
         <h4>On {code} {chapter}:{verse} <span class="count">{here.length}</span></h4>
         {#each here as row (row.id)}
-          <ProofreadingFindingCard {row} current onOpen={() => void open(row)} />
+          <ProofreadingFindingCard {row} current onOpen={() => void open(row)}
+            state={states.get(row.id)} canAccept={canEdit && Boolean(row.suggested) && isVerseTextFinding(row)} {acceptBlocked}
+            onAccept={() => void accept(row)} note={acceptNote?.id === row.id ? acceptNote.text : ""} />
         {:else}
           <p class="hint">{filterWords ? `No finding on this verse matches ${filterWords}.` : "Nothing was found on this verse."}</p>
         {/each}
@@ -158,7 +190,9 @@
     <section aria-label={scope === "book" ? "Proofreading findings in this book" : "Proofreading findings in this chapter"}>
       {#if scope === "book"}<h4>The whole book <span class="count">{filtered.length.toLocaleString()}</span></h4>{/if}
       {#each filtered.slice(0, shownCount) as row (row.id)}
-        <ProofreadingFindingCard {row} current={onVerse.has(row.id)} onOpen={() => void open(row)} />
+        <ProofreadingFindingCard {row} current={onVerse.has(row.id)} onOpen={() => void open(row)}
+          state={states.get(row.id)} canAccept={canEdit && Boolean(row.suggested) && isVerseTextFinding(row)} {acceptBlocked}
+          onAccept={() => void accept(row)} note={acceptNote?.id === row.id ? acceptNote.text : ""} />
       {:else}
         <p class="hint">
           {#if filterWords}

@@ -229,6 +229,11 @@ mark.m-tn.m-tw { border-bottom-color: var(--tn); box-shadow: inset 0 -1px 0 var(
    is added to the verse, so the marks above keep their own offsets. Plain
    colours: a highlight pseudo-element does not reliably read variables. */
 ::highlight(proofread-focus) { background-color: rgba(250, 204, 21, .45); color: inherit; }
+/* #528: Accept puts a finding's proposal into the verse editor and selects it
+   (proofreadingAccept.ts). That selection is green, so the words that were
+   put in are told from the rest; a textarea cannot colour part of its text
+   any other way. */
+textarea[data-proofread-proposal]::selection { background-color: #bbf7d0; color: #14532d; }
 mark.reveal-flash { animation: reveal-flash 1.2s ease-out; }
 @keyframes reveal-flash {
   0%, 35% { background: var(--accent-bg); box-shadow: 0 0 0 4px var(--accent-bg); }

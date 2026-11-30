@@ -29016,3 +29016,65 @@ made stable across runs for this (`finding_id`), so the door was left open on
 purpose; walking through it is the maintainer's call, or Joel's for the team
 as with #505 and #507, recorded in `docs/DECISIONS.md`. Put to Joel as a
 question with a proposal; nothing of it is in the code.
+
+## 2026-11-30 — #528: a hover that can be seen, and Accept through the verse editor
+
+**The hover.** Joel could not see the hover added in the entry above: the faint
+surface colour on white is not a visible change. A row of the report table now
+takes the accent's tint with a 3px accent bar at its start; a card of the
+Review tab takes an accent border, a soft shadow and a 1px lift, which keeps it
+apart from the selected verse's card, which is filled with the tint.
+
+**Accept.** The entry above left Accept and Ignore unbuilt as a stop-and-ask
+item. Joel answered: he has the authority to decide on this work, and proposed
+that Accept put the verse into its ordinary edit mode with the proposal in
+place and highlighted, so the reviewer can still change it. That is what is
+built, and it is recorded in `docs/DECISIONS.md` (2026-11-30).
+
+- `proofreadingAccept.ts`: `openProofreadingProposal(row)` checks that the
+  editor is on the finding's verse, that no check runs and no edit is in hand
+  (an open edit is never thrown away), finds the quoted words in the stored
+  verse text, and calls the existing `startVerseEdit` with the proposal's span
+  as the caret, then sets `editText` to the text with the proposal in place.
+  The words must stand exactly once: twice, or not as stored, opens the verse
+  unchanged with a sentence saying why. It never calls `verse.edit`.
+- The editor's textarea is marked `data-proofread-proposal`, and `index.css`
+  draws that textarea's selection green. A textarea cannot colour part of its
+  text, so "highlighted in green" is the selection: it goes with the first
+  click in the box.
+- `proposalState(row, verseTexts)` reads where a proposal stands off the loaded
+  verses: open, applied, changed, or unknown (another chapter, or not a
+  verse-text finding). A card shows "Applied" or "Verse changed" and offers no
+  Accept then. Nothing is stored.
+- `ProofreadingFindingCard` has the Accept button (a green pill with a tick)
+  and a line under it for what the click did; `ProofreadingReviewTab` goes to
+  the finding's verse first when the editor is elsewhere. Accept is disabled
+  while a run holds the app or an edit is open, and absent in a Review panel
+  moved to its own window (`canEdit`), where the editor is not.
+
+**Ignore is not built.** It needs a kept list, so a new workbench table and a
+schema bump to v14. Joel's own reading was that only this half needs the bigger
+change, and that is right. Put back to him as a yes or no on the schema change.
+
+**Engine: nothing.** No new RPC, no schema change, no new writer.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 154
+files, 1585 tests passed. New: `proofreadingAccept.test.ts` (8: which findings
+are offered, the bridge that holds a verse, the proposal's state read from the
+text, the editor opened with the proposal in place and nothing sent to the
+engine, the selection being exactly the proposal, no guessing, the refusals and
+an edit in hand kept) and four in the tab's test (the editor opened, the
+navigation first, "Applied" and "Verse changed", no Accept during a run or
+without an editor). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me: Accept has not been pressed in a real
+window, and no verse has been saved through it by anyone yet.
+
+**Not verified, for Joel in the desktop app.** The hover on the table and the
+cards; Accept on a finding of the selected verse and of another verse (the
+editor opens, the proposal is in and selected in green, the box has grown to
+its text); Save and then "Applied" on the card; Cancel leaving the verse as it
+was; a finding whose words stand twice; a verse with a footnote or a `\w`
+marker in the quoted words; that the Review tab's own state survives the
+re-check that follows a save.

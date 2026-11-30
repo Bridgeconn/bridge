@@ -1942,3 +1942,76 @@ single-book project from the dashboard (the bar follows Collection QA's gate).
 
 **Revisit when:** the maintainer is back; when Benz has seen it run on a real book;
 and before a proofreading finding is allowed to change anything.
+
+## 2026-11-30 — Accept on a proofreading finding opens the verse editor with the proposal in place (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team. He said on 2026-11-30 that he had been
+given the authority to take the decisions on this work. Who gave it, and in
+what words, is not recorded here; the maintainer should look at this entry as
+he does the three taken in his absence (#507, #517, #505).
+
+**What was asked.** Testers of 0.27.0 wanted to act on a proofreading finding
+from the Review panel's Proofreading tab: Accept, to take the proposal into the
+verse, and Ignore, to put a finding aside in a list of rejected ones.
+
+**Decision.** Accept, in this form and no wider. On a finding that has a
+proposal and is in a verse's own words, Accept opens that verse in the verse
+editor the reader already has, with the proposal put in place of the words the
+finding quotes and selected (drawn green), so the reviewer sees exactly what
+changed. The reviewer changes it further if they wish and saves, or cancels.
+The save is the editor's: `verse.edit` with the text the edit started from,
+journalled, refused if the verse changed meanwhile, re-checked afterwards.
+
+**Why this form.** It was Joel's proposal, and it is the smallest thing that
+does what was asked. It adds no writer and no route around the editor: the
+#505 entry ruled out "any write to Scripture" by the proofreading run, and that
+still holds, since the run writes nothing and neither does the tab. What
+reaches Scripture is a reviewer's own save of text they have in front of them.
+It is the shape of Greek Room's "Accept and edit", with one difference kept on
+purpose: Greek Room's fix can be applied in one click; this one always stops in
+the open editor.
+
+**How a taken proposal is known.** It is not recorded. Whether a proposal
+stands in the verse is read from the verse's text each time (the quoted words
+gone and the proposal's there: "Applied"; the quoted words gone otherwise:
+"Verse changed"). Nothing is stored, so nothing can disagree with the text, and
+there is no schema change.
+
+**Rules out:**
+- A write without the reviewer's save in the editor: no one-click apply, no
+  automatic apply, no applying more than one finding at a time.
+- Guessing where the words are. If they stand more than once in the verse, or
+  not as stored (a marker among them), the verse is opened unchanged and the
+  reviewer is told to make the change by hand.
+- Findings outside a verse's own words: a heading's, a footnote's, a
+  cross-reference's and the introduction's get no Accept.
+- Turning a finding into a `QaFinding`, giving it a stored status or a
+  decision, counting it in the panel's open count or in any report or progress
+  figure, and sending anything to Paratext.
+- Accept in a Review panel moved to its own window: the editor is not there.
+
+**Costs, known when this was taken:**
+- **The findings are still unvalidated** (#505): one short book judged by eye.
+  Accept makes it one click easier to take an unproven proposal into Scripture.
+  The stop in the editor is the safeguard, and it is only as good as the
+  reviewer's reading.
+- "Applied" is an inference from the text, not a record. A verse that already
+  held the proposal's words for another reason reads as applied; a proposal
+  taken and then reworded reads as "Verse changed". Nobody can later ask who
+  accepted which finding, beyond what the verse's own change history shows.
+- A proposal is placed in the stored text, which carries USFM markers. Quoted
+  words that cross a marker cannot be placed and fall back to a hand edit.
+- The proposal's words are told apart only while they are selected: a textarea
+  cannot colour part of its text, so the green goes with the first click in it.
+
+**Not decided here:** Ignore and a kept list of rejected findings. That needs
+a decision store: `proofreading_results` is rewritten by every run and is kept
+on one computer, so a new workbench table and a schema bump (v13 to v14), on
+projects that are now real ones, and with it the questions of whether such
+decisions sync to the hub and what becomes of one when the book is proofread
+again. Also not decided: Accept for headings, footnotes or the introduction;
+any bulk or one-click form; recording acceptances.
+
+**Revisit when:** the maintainer is back; when the findings have been compared
+with the toolkit's own on a real book; and before any of the "not decided"
+items is built.

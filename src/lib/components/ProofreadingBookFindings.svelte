@@ -139,10 +139,13 @@
   td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); line-height: 1.45; }
   tr:last-child td { border-bottom: 0; }
   .where { white-space: nowrap; font-weight: 650; }
-  /* A very light hover on every row, so the eye keeps its line across the
-     five columns; a row that opens its verse has the pointer too. */
-  tbody tr td { transition: background .12s; }
-  tbody tr:hover td { background: var(--surface-2); }
+  /* A light hover on every row, so the eye keeps its line across the five
+     columns: the accent's tint and a bar at the row's start. (The first try,
+     the faint surface colour, could not be told from the white: Joel,
+     2026-11-30.) A row that opens its verse has the pointer too. */
+  tbody tr td { transition: background .12s, box-shadow .12s; }
+  tbody tr:hover td { background: var(--accent-bg); }
+  tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   tr.link { cursor: pointer; }
   .open { padding: 1px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
   .open:hover { background: var(--accent-bg); }

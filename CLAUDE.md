@@ -513,11 +513,15 @@ in the editor, where the Review panel has a fifth tab, Proofreading
 editor's chapter, the whole book on Show all. A finding's reference lights the
 words it quotes in the reader (`proofreadingReveal.ts`): from outside, with the
 CSS Custom Highlight API, because a proofreading finding is not a mark in the
-verse text and must not become one. That tab is the same rows shown in another
-place and nothing more: no status, no decision, nothing applied, not a
-`QaFinding`, so the last item of the stop-and-ask list below stands as written.
-Accept and Ignore on these findings were asked for on 2026-11-30 and are that
-item: not built, waiting for the decision (#528).
+verse text and must not become one. A finding is still not a `QaFinding`, has
+no stored status and no decision. **Accept** on a card (Joel for the team,
+2026-11-30, DECISIONS.md) opens the finding's verse in the verse editor with the
+proposal in place of the quoted words, selected (`proofreadingAccept.ts`): the
+reviewer changes it if they wish and saves there, through `verse.edit`, or
+cancels. Nothing is written by the tab, and whether a proposal was taken is read
+off the verse's text, never stored. Ignore, with a kept list of rejected
+findings, was asked for too and is not built: it needs a decision store, which
+is a schema bump (#528).
 Merged 2026-11-25 (PR #523). **Its findings are
 not validated:** every test uses a scripted reader, the toolkit was calibrated on a
 different model, and the one real reading so far is a single short book that Joel
@@ -977,7 +981,15 @@ raise it as a question in the issue rather than deciding it in a commit:
 - Letting a proofreading finding change anything. Today it is a row in a report
   (#505). Applying one to the text, turning one into a `QaFinding` or a
   decision, or sending one to Paratext or into the Paratext review queue is
-  each a new decision, not a follow-up
+  each a new decision, not a follow-up. One was taken on 2026-11-30 (Joel for
+  the team, `docs/DECISIONS.md`, #528): **Accept** opens the finding's verse in
+  the verse editor with the proposal put in place of the quoted words, and the
+  reviewer saves it there or cancels. That adds no writer and no path around
+  the editor: it is the reviewer's typed save with the first keystrokes done
+  for them. Everything past that is still a question: a write without the
+  reviewer's save, more than one finding at a time, a finding outside a
+  verse's own words (a heading, a footnote, the introduction), and any stored
+  decision on a finding, a rejected list included
 
 ---
 

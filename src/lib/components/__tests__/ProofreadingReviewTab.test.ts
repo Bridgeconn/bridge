@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { get } from "svelte/store";
 
 const api = vi.hoisted(() => ({ proofreadingReport: vi.fn(), proofreadingRows: vi.fn() }));
-const reveal = vi.hoisted(() => ({ revealProofreadingText: vi.fn() }));
+const reveal = vi.hoisted(() => ({ revealProofreadingText: vi.fn(), clearProofreadingHighlight: vi.fn() }));
 
 vi.mock("../../api/bridgeClient", () => ({ bridge: api }));
 vi.mock("../../proofreadingReveal", () => reveal);
@@ -14,7 +14,8 @@ import {
   proofreadingArrivals, proofreadingPlace, proofreadingTarget, sameVerse, showProofreadingTab,
 } from "../../proofreadingPanelUi";
 import { setSidePanel, sidePanels } from "../../editorPrefs";
-import { reviewTabRequest } from "../../stores";
+import { checkingProgress, currentChapter, reviewTabRequest, selectedVerse, verseTexts } from "../../stores";
+import { cancelVerseEdit, editText, editingVerse } from "../../verseEditor";
 import type { ProofreadingReport, ProofreadingRow } from "../../types/proofreading";
 
 function finding(id: string, overrides: Partial<ProofreadingRow> = {}): ProofreadingRow {
@@ -100,9 +101,13 @@ describe("ProofreadingReviewTab", () => {
     const head = screen.getByText("3 findings in chapter 1").parentElement as HTMLElement;
     const order = [...head.querySelectorAll(".summary, .filter-select, .scope")].map((el) => el.className.split(" ")[0]);
     expect(order).toEqual(["summary", "filter-select", "filter-select", "ui-icon-btn"]);
-    // No closing line under the list, and nothing to act on a finding with.
+    // No closing line under the list. Accept is offered only where there is
+    // a proposal for a verse's own words; there is no Ignore or Reject.
     expect(screen.queryByText(/No Scripture was changed/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /apply|accept|ignore|reject/i })).toBeNull();
+    expect(within(chapterList()).getAllByRole("button", { name: "Accept" })).toHaveLength(1);
+    expect(within(within(chapterList()).getByText("original a").closest("article") as HTMLElement)
+      .getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /apply|ignore|reject/i })).toBeNull();
   });
 
   it("follows the editor's chapter and verse without reading the book again", async () => {
@@ -180,6 +185,73 @@ describe("ProofreadingReviewTab", () => {
     expect(onNavigate).toHaveBeenLastCalledWith("TIT", "1", "");
     await waitFor(() => expect(reveal.revealProofreadingText).toHaveBeenLastCalledWith(
       expect.objectContaining({ chapter: "Intro", original: "original intro" })));
+  });
+
+  // Joel for the team, 2026-11-30: Accept opens the verse in the editor with
+  // the proposal in place. The tab writes nothing; the save is the editor's.
+  describe("Accept", () => {
+    const idle = { running: false, percent: 0, label: "", jobId: "", state: "idle", error: "", scope: "chapter" } as never;
+    const cardOf = (id: string) => screen.getAllByText(`original ${id}`)[0].closest("article") as HTMLElement;
+    beforeEach(() => {
+      cancelVerseEdit();
+      checkingProgress.set(idle);
+      currentChapter.set("1");
+      selectedVerse.set("1");
+      verseTexts.set({ "1:1": "before original a after", "1:3": "three original b" });
+    });
+    afterEach(() => {
+      cancelVerseEdit();
+      checkingProgress.set(idle);
+      selectedVerse.set(null);
+      verseTexts.set({});
+    });
+
+    it("opens the selected verse in the editor with the proposal in place, and says what to do next", async () => {
+      const { onNavigate } = mount({ verse: "1" });
+      await ready();
+      await fireEvent.click(within(cardOf("a")).getByRole("button", { name: "Accept" }));
+      await waitFor(() => expect(get(editingVerse)).toBe("1"));
+      expect(get(editText)).toBe("before better a after");
+      expect(get(verseTexts)["1:1"]).toBe("before original a after");
+      expect(onNavigate).not.toHaveBeenCalled();  // the editor was on the verse already
+      expect(await within(cardOf("a")).findByRole("status")).toHaveTextContent(/The proposal is in the verse, selected/);
+      // With an edit in hand no other proposal can be opened over it.
+      expect(within(cardOf("a")).getByRole("button", { name: "Accept" })).toBeDisabled();
+    });
+
+    it("goes to the finding's verse first when the editor is on another", async () => {
+      const { onNavigate } = mount({ verse: "3" });
+      await ready();
+      onNavigate.mockImplementation(async (_book: string, _chapter: string, verse: string) => { selectedVerse.set(verse); });
+      await fireEvent.click(within(cardOf("a")).getByRole("button", { name: "Accept" }));
+      expect(onNavigate).toHaveBeenCalledWith("TIT", "1", "1");
+      await waitFor(() => expect(get(editText)).toBe("before better a after"));
+    });
+
+    it("says a proposal is applied once its words are in the verse, and offers it no more", async () => {
+      mount({ verse: "1" });
+      await ready();
+      expect(within(cardOf("a")).queryByText("Applied")).toBeNull();
+      verseTexts.set({ "1:1": "before better a after", "1:3": "three original b" });
+      expect(await within(cardOf("a")).findByText("Applied")).toBeInTheDocument();
+      expect(within(cardOf("a")).queryByRole("button", { name: "Accept" })).toBeNull();
+      // A verse edited some other way since the reading.
+      verseTexts.set({ "1:1": "something else entirely", "1:3": "three original b" });
+      expect(await within(cardOf("a")).findByText("Verse changed")).toBeInTheDocument();
+      expect(within(cardOf("a")).queryByRole("button", { name: "Accept" })).toBeNull();
+    });
+
+    it("is not offered while a run holds the app, or in a Review panel that has no editor", async () => {
+      checkingProgress.set({ ...(idle as object), running: true } as never);
+      const first = mount({ verse: "1" });
+      await ready();
+      expect(within(cardOf("a")).getByRole("button", { name: "Accept" })).toBeDisabled();
+      first.unmount();
+      checkingProgress.set(idle);
+      mount({ verse: "1", canEdit: false });
+      await ready();
+      expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    });
   });
 
   it("pages a long chapter fifty at a time", async () => {
