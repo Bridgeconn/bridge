@@ -46,7 +46,9 @@ export function isVerseTextFinding(row: Pick<ProofreadingRow, "location" | "chap
 function occurrences(text: string, words: string): number {
   if (!words) return 0;
   let count = 0;
-  for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + words.length)) count += 1;
+  // Every place the words can be read, a place that overlaps another too
+  // ("aa" in "aaa" is two): one more reason not to guess.
+  for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + 1)) count += 1;
   return count;
 }
 

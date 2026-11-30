@@ -292,18 +292,25 @@ class ProofreadingJobManager:
                 elapsed = round(time.monotonic() - started, 2)
                 entry = {**result, "bookId": row["bookId"], "state": "done", "completedAt": _now(),
                          "elapsedSeconds": elapsed}
+                # The record first, the state after (#528): a status that says a
+                # book is done is what makes the dashboard read the record
+                # again, so the record must be there by then. The other way
+                # round, a poll between the two read a record without the
+                # book and did not look again until the next book finished.
+                not_recorded: Optional[str] = None
+                try:
+                    record_run(entry)
+                except Exception as exc:
+                    not_recorded = f"The book was read but its run was not recorded: {exc}"
                 with job.lock:
                     row.update(state="done", elapsedSeconds=elapsed, completedAt=entry["completedAt"],
                                findings=int(result.get("findings") or 0),
                                bySeverity=dict(result.get("bySeverity") or {}),
                                usage={**_ZERO_USAGE, **(result.get("usage") or {})},
                                note="; ".join(result.get("notes") or []) or None)
+                    if not_recorded:
+                        row["error"] = not_recorded
                     add_usage(job.usage, result.get("usage"))
-                try:
-                    record_run(entry)
-                except Exception as exc:
-                    with job.lock:
-                        row["error"] = f"The book was read but its run was not recorded: {exc}"
             with job.lock:
                 job.current_book = None
             if finish is not None and read_any and not job.cancel_event.is_set():

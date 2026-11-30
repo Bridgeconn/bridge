@@ -29482,3 +29482,68 @@ introduction unfolds, the right line opens with the proposal selected in
 green, Ctrl+Enter saves it and the card says Applied. The same on a heading
 (Enter saves). A footnote finding: the proposal lands inside the note in the
 verse editor. A finding whose words stand in two lines.
+
+## 2026-12-01 — #528: PR #530 opened, and four fixes from its review
+
+Joel tested the Accept round and asked for a copy of `main`, the pull requests,
+the merge and the release got ready. `copyMain1-12-26` was pushed at `c75a796e`,
+the commit `main` was on. PR #530 (`proofread-per-book-528` into `main`) was
+opened; its first CI run passed (frontend, and the full engine suite in 46
+minutes; no Rust file changed, so that job did not run).
+
+A review bot (CodeAnt) left 14 suggestions on the pull request. Each was read
+against the code. Four were real and are fixed here; the others are listed
+under them with why they were left.
+
+**Fixed.**
+
+- **The verse menu offered an AI review that did nothing.** In a book the
+  proofreading run is not holding, the right-click menu's AI review items were
+  enabled (they follow `checkingProgress.running`, which since the per-book
+  hold is set only for a held book), while `ReviewPanel.startAIReview` returns
+  at once during any run and the engine refuses it. The three items are now
+  disabled while a run goes on and say why. The sentence is one constant,
+  `AI_WAITS` in `holdWords.ts`, used by the Review panel's buttons too.
+- **A book was shown done before its run was recorded.** `proofreading_jobs.py`
+  set the book's state to done and then called `record_run`. The dashboard
+  reads the record again when `completedBooks` rises, so a status poll between
+  the two read a record without the book, and nothing made it look again
+  until the next book finished or the run stopped: a finished book without
+  its report icon. The record is now written first. The book also stays the
+  run's (held) until it is written, which is the right side to err on.
+- **Accept counted words that overlap themselves as one place** ("aa" in
+  "aaa"). `occurrences` now steps one character at a time, so such words are
+  two places and nothing is put in.
+- **`CLAUDE.md` said a finding has "no stored status and no decision"** in the
+  sentence before it describes Reject, which stores one. Reworded.
+
+**Read and left, each for a reason.**
+
+- *"Applied" for a heading or the introduction can be shown when the
+  proposal's words stand anywhere in those lines.* Known and written down as a
+  cost in the 2026-12-01 Accept decision.
+- *Accept on an introduction finding while the introduction is still being
+  read answers "not on screen".* Rare (the lines are read when the book
+  opens), and the answer is a sentence on the card; a second click works.
+- *A cancelled run's usage does not include the request that was abandoned.*
+  By design of the fast cancel: the request ends after the job has; its usage
+  is still counted once in the lifetime totals (`count_new`).
+- *The dashboard's row icon could start a second run before the first start
+  returns.* The engine refuses a second run; the reviewer sees that message.
+- *A finding on verse "3a" where the chapter holds "3-4".* `sameVerse` and
+  `resolveVerse` read "3a" as verse 3; no case in hand shows it failing.
+- *A detached Review window would not see the dashboard's refresh.* There is
+  no detached Review window; only alignment has one.
+- *Text contrast of the warning, severity and rejected colours.* These are the
+  app's colour tokens, used on every page; changing them is a design pass of
+  its own, not this pull request's.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1617 tests passed (two new: the menu during a run, overlapping words).
+`npm run build` passed. Engine: `tests/jobs/test_proofreading_jobs.py` and
+`tests/service/test_proofreading_protocol.py`, 34 passed (two new: the record
+before the state, and a record that fails); every engine test matching
+"proofread", 78 passed. The full engine suite runs in CI on the push.
+
+**Not run.** The full engine suite locally; the Rust checks; the desktop app.
+None of the four fixes has been seen in the app.

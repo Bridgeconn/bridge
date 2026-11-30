@@ -62,6 +62,7 @@ import { alignmentOpen, alignmentKey } from "../../alignmentUi";
 import { cancelVerseEdit, editingChapter, editingVerse, editSaving, recheckingKey } from "../../verseEditor";
 import { revealFinding } from "../../findingFocus";
 import { aiReviewRequest, aiJobActive } from "../../aiReviewUi";
+import { proofreadingRunning } from "../../proofreading";
 import type { QaFinding } from "../../types/finding";
 import { perfInFlight, perfSamples } from "../../perf";
 import { paratextNoteRequest } from "../../paratextNotes";
@@ -935,6 +936,26 @@ describe("VerseList verse context menu (issue #69)", () => {
     expect(screen.getByRole("menuitem", { name: "Verse" })).toBeDisabled();
     expect(screen.getByRole("menuitem", { name: "Chapter" })).toBeDisabled();
     expect(screen.getByRole("menuitem", { name: "Book" })).toBeDisabled();
+  });
+
+  it("offers no AI review while a proofreading run goes on, in a book the run does not hold", async () => {
+    // #528: the engine refuses it and ReviewPanel drops the request, so an
+    // enabled item here was a click that did nothing.
+    proofreadingRunning.set(true);
+    try {
+      render(VerseList, { props: { onSelect: vi.fn() } });
+      await fireEvent.contextMenu(verseRow());
+      await fireEvent.click(screen.getByRole("menuitem", { name: "AI review" }));
+      for (const name of ["Verse", "Chapter", "Book"]) {
+        const item = screen.getByRole("menuitem", { name });
+        expect(item).toBeDisabled();
+        expect(item.getAttribute("title")).toMatch(/proofreading run is using the AI/);
+      }
+      // Editing is not the run's to hold in this book.
+      expect(screen.getByRole("menuitem", { name: /Edit verse/ })).not.toBeDisabled();
+    } finally {
+      proofreadingRunning.set(false);
+    }
   });
 
   it("opens the same verse menu via Shift+F10 and closes it on Escape", async () => {

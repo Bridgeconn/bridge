@@ -95,5 +95,54 @@ def test_the_runs_percent_counts_the_book_in_hand():
     assert [b["percent"] for b in finished["books"]] == [100, 100]
 
 
+def test_a_book_is_not_shown_done_before_its_run_is_recorded():
+    """The dashboard reads the record again when the status says one more book
+    is done. A status that said so while the record was still being written
+    gave it a record without the book, and nothing made it look again."""
+    manager = ProofreadingJobManager()
+    recording, release = threading.Event(), threading.Event()
+    recorded: list[str] = []
+
+    def record_run(entry):
+        recording.set()
+        assert release.wait(10)
+        recorded.append(entry["bookId"])
+
+    spec = ProofreadingJobSpec(collection_path="/p", books=({"bookId": "rut", "bookName": "Ruth", "path": "/p/rut"},))
+    started = manager.start(
+        spec, prepare=lambda say: {},
+        run_book=lambda book, cancelled, report: {"findings": 2, "bySeverity": {}, "usage": {}, "notes": []},
+        record_run=record_run)
+    job_id = started["jobId"]
+
+    assert recording.wait(10)
+    writing = manager.status(job_id)
+    assert writing["completedBooks"] == 0 and writing["books"][0]["state"] == "running"
+    # Still the run's: its record is being written.
+    assert manager.unfinished_books() == {"rut"}
+
+    release.set()
+    _wait(lambda: manager.status(job_id)["state"] == "succeeded")
+    done = manager.status(job_id)
+    assert recorded == ["rut"]
+    assert done["completedBooks"] == 1 and done["books"][0]["state"] == "done" and done["books"][0]["findings"] == 2
+
+
+def test_a_book_whose_run_could_not_be_recorded_says_so():
+    manager = ProofreadingJobManager()
+
+    def record_run(entry):
+        raise OSError("disk full")
+
+    spec = ProofreadingJobSpec(collection_path="/p", books=({"bookId": "rut", "bookName": "Ruth", "path": "/p/rut"},))
+    started = manager.start(
+        spec, prepare=lambda say: {},
+        run_book=lambda book, cancelled, report: {"findings": 0, "bySeverity": {}, "usage": {}, "notes": []},
+        record_run=record_run)
+    _wait(lambda: manager.status(started["jobId"])["state"] in {"succeeded", "failed"})
+    book = manager.status(started["jobId"])["books"][0]
+    assert book["state"] == "done" and "was not recorded: disk full" in book["error"]
+
+
 def test_no_run_holds_no_book():
     assert ProofreadingJobManager().unfinished_books() == set()
