@@ -6,7 +6,13 @@
    *  writes nothing, and what it says of the proposal (applied, or the verse
    *  changed) is read from the verse's text by the host, not stored. Reject
    *  sets the finding aside and Restore brings it back: the host keeps that
-   *  (proofreading.decide); the finding stays a row of the report. */
+   *  (proofreading.decide); the finding stays a row of the report.
+   *
+   *  A card at rest is the issue and the fix: where, how serious, what kind,
+   *  the words and the proposal, two lines of the reason, the buttons. The
+   *  rest of the reason and what the reading noted beside it (the reference's
+   *  words, where in the text, confidence, the decision it asks for) open on
+   *  More, so a list of cards reads as a list of fixes. */
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { isIntroduction, proofreadingPlace, severityTone } from "../proofreadingPanelUi";
@@ -34,6 +40,9 @@
   export let onReject: () => void = () => {};
   export let onRestore: () => void = () => {};
 
+  /** The whole reason and the reading's notes are shown. */
+  let expanded = false;
+
   $: place = proofreadingPlace(row);
   $: openHint = isIntroduction(row.chapter)
     ? "Go to the introduction and show these words" : `Go to ${place} and show these words in the verse`;
@@ -42,6 +51,9 @@
     row.confidence ? `confidence ${row.confidence}` : "",
     row.decisionNeeded && row.decisionNeeded !== "No" ? `decision: ${row.decisionNeeded}` : "",
   ].filter(Boolean).join(" · ");
+  $: hasMore = Boolean(row.explanation || row.referenceNote || extra);
+  $: offersAccept = !rejected && canAccept && state !== "applied" && state !== "changed";
+  $: detailsId = `proofreading-details-${row.id}`;
 </script>
 
 <article class="card" class:current class:rejected aria-current={current ? "true" : undefined}>
@@ -59,28 +71,39 @@
   </header>
   <p class="original">{row.original}</p>
   {#if row.suggested}<p class="suggested"><span class="arrow" aria-hidden="true">→</span>{row.suggested}</p>{/if}
-  {#if row.explanation}<p class="why">{row.explanation}</p>{/if}
-  {#if row.referenceNote}<p class="muted">{row.referenceNote}</p>{/if}
-  {#if extra}<p class="muted">{extra}</p>{/if}
-  {#if rejected}
-    {#if canDecide}
-      <div class="actions">
-        <button type="button" class="act restore" disabled={Boolean(decideBlocked)}
-          use:tooltip={decideBlocked || "Put this finding back in the list"}
-          on:click={onRestore}><UiIcon name="undo" />Restore</button>
-      </div>
+  <div class="details" id={detailsId}>
+    {#if row.explanation}<p class="why" class:clamped={!expanded}>{row.explanation}</p>{/if}
+    {#if expanded}
+      {#if row.referenceNote}<p class="muted">{row.referenceNote}</p>{/if}
+      {#if extra}<p class="muted">{extra}</p>{/if}
     {/if}
-  {:else if (canAccept && state !== "applied" && state !== "changed") || canDecide}
+  </div>
+  {#if offersAccept || canDecide || hasMore}
     <div class="actions">
-      {#if canAccept && state !== "applied" && state !== "changed"}
-        <button type="button" class="act accept" disabled={Boolean(acceptBlocked)}
-          use:tooltip={acceptBlocked || "Open the verse for editing with this proposal in place of the quoted words. Nothing is saved until you save the verse"}
-          on:click={onAccept}><UiIcon name="check" />Accept</button>
+      {#if rejected}
+        {#if canDecide}
+          <button type="button" class="ui-btn small" disabled={Boolean(decideBlocked)}
+            use:tooltip={decideBlocked || "Put this finding back in the list"}
+            on:click={onRestore}><UiIcon name="undo" />Restore</button>
+        {/if}
+      {:else}
+        {#if offersAccept}
+          <button type="button" class="ui-btn small success" disabled={Boolean(acceptBlocked)}
+            use:tooltip={acceptBlocked || "Open the verse for editing with this proposal in place of the quoted words. Nothing is saved until you save the verse"}
+            on:click={onAccept}><UiIcon name="check" />Accept</button>
+        {/if}
+        {#if canDecide}
+          <button type="button" class="ui-btn small danger" disabled={Boolean(decideBlocked)}
+            use:tooltip={decideBlocked || "Set this finding aside. It moves to the Rejected list and can be restored"}
+            on:click={onReject}><UiIcon name="close" />Reject</button>
+        {/if}
       {/if}
-      {#if canDecide}
-        <button type="button" class="act reject" disabled={Boolean(decideBlocked)}
-          use:tooltip={decideBlocked || "Set this finding aside. It moves to the Rejected list and can be restored"}
-          on:click={onReject}><UiIcon name="close" />Reject</button>
+      {#if hasMore}
+        <button type="button" class="more" aria-expanded={expanded} aria-controls={detailsId}
+          use:tooltip={expanded ? "Show less" : "Show the whole reason and the reading's notes"}
+          on:click={() => (expanded = !expanded)}>
+          {expanded ? "Less" : "More"}<span class="chevron" class:open={expanded} aria-hidden="true"><UiIcon name="chevronDown" /></span>
+        </button>
       {/if}
     </div>
   {/if}
@@ -108,30 +131,34 @@
   .pill.warning { background: var(--warning-bg); color: var(--warning); }
   .issue { min-width: 0; color: var(--text-2); font-size: var(--fs-3xs); font-weight: 600; overflow-wrap: anywhere; }
   p { margin: 0; font-size: var(--fs-2xs); line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+  /* The issue and the fix are the card: a size up from the reason under them. */
+  .original, .suggested { font-size: var(--fs-xs); }
   .suggested { color: var(--pass); }
   .arrow { margin-right: 5px; color: var(--text-3); }
+  .details { display: flex; flex-direction: column; gap: 3px; }
+  .details:empty { display: none; }
   .why { color: var(--text-2); }
+  /* Two lines of the reason at rest; More shows the rest. */
+  .why.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .muted { color: var(--text-3); font-size: var(--fs-3xs); }
   .state { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-3xs); font-weight: 650; white-space: nowrap; cursor: default; }
   .state :global(svg) { width: 12px; height: 12px; }
   .state.applied { background: var(--pass-bg); color: var(--pass); }
   .state.changed { background: var(--surface-2); color: var(--text-2); }
   .state.set-aside { background: var(--border); color: var(--text-2); }
-  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-  /* The card's actions: pills, as wide as their words, wrapping under each
-     other in a narrow column. Tinted at rest, filled under the pointer. */
-  .act { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px 0 9px; border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: var(--fs-3xs); font-weight: 700; cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
-  .act :global(svg) { width: 14px; height: 14px; }
-  .act:disabled { opacity: .5; cursor: not-allowed; }
-  .accept { background: var(--success-bg); color: var(--success); }
-  .accept:hover:not(:disabled) { background: var(--success); color: #fff; }
-  .accept:focus-visible { outline: 2px solid var(--success); outline-offset: 2px; }
-  .reject { background: var(--surface-2); color: var(--text-2); border-color: var(--border); }
-  .reject:hover:not(:disabled) { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
-  .reject:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
-  .restore { background: var(--accent-bg); color: var(--accent); }
-  .restore:hover:not(:disabled) { background: var(--accent); color: #fff; }
-  .restore:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* The buttons are the app's own (.ui-btn small, index.css): green for
+     Accept, red for Reject, each with the standard hover. More sits at the
+     row's far end and is text, not a button to weigh against the two. */
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+  .actions :global(.ui-btn svg) { width: 14px; height: 14px; }
+  .actions :global(.ui-btn) { gap: 5px; font-weight: 700; }
+  .more { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 3px 4px 3px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-3xs); font-weight: 650; cursor: pointer; }
+  .more:hover, .more:focus-visible { background: var(--surface-2); color: var(--accent); }
+  .card.current .more:hover, .card.current .more:focus-visible { background: var(--surface); }
+  .more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .chevron { display: inline-grid; place-items: center; transition: transform .15s; }
+  .chevron.open { transform: rotate(180deg); }
+  .chevron :global(svg) { width: 14px; height: 14px; }
   .note { padding: 6px 9px; border-radius: 7px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-3xs); }
-  @media (prefers-reduced-motion: reduce) { .card, .act { transition: none; } .card:hover { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .card, .chevron { transition: none; } .card:hover { transform: none; } }
 </style>

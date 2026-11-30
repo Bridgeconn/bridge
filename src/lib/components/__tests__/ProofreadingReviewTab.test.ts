@@ -113,6 +113,36 @@ describe("ProofreadingReviewTab", () => {
     expect(screen.queryByRole("region", { name: "Rejected proofreading findings" })).toBeNull();
   });
 
+  // Joel, 2026-11-30: a card had so much on it that the issue and the fix
+  // were lost. At rest it is those, two lines of the reason and the buttons;
+  // the rest opens on More. The buttons are the app's standard ones.
+  it("keeps a card to the issue and the fix, with the rest behind More", async () => {
+    mount();
+    await ready();
+    const card = within(chapterList()).getByText("original intro").closest("article") as HTMLElement;
+    const reason = within(card).getByText("why intro");
+    expect(reason.classList.contains("clamped")).toBe(true);
+    expect(within(card).queryByText(/confidence Medium/)).toBeNull();
+    const more = within(card).getByRole("button", { name: "More" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+
+    await fireEvent.click(more);
+    expect(within(card).getByText("Introduction · confidence Medium")).toBeInTheDocument();
+    expect(reason.classList.contains("clamped")).toBe(false);
+    const less = within(card).getByRole("button", { name: "Less" });
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    // One card's More is its own: the next card is as it was.
+    const other = within(chapterList()).getByText("original a").closest("article") as HTMLElement;
+    expect(within(other).getByRole("button", { name: "More" }).getAttribute("aria-expanded")).toBe("false");
+    await fireEvent.click(less);
+    expect(within(card).queryByText(/confidence Medium/)).toBeNull();
+
+    // Accept and Reject are the app's own small buttons, green and red.
+    const classes = (name: string) => [...within(other).getByRole("button", { name }).classList];
+    expect(classes("Accept")).toEqual(expect.arrayContaining(["ui-btn", "small", "success"]));
+    expect(classes("Reject")).toEqual(expect.arrayContaining(["ui-btn", "small", "danger"]));
+  });
+
   it("follows the editor's chapter and verse without reading the book again", async () => {
     const { component } = mount();
     await ready();

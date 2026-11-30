@@ -710,10 +710,13 @@
           class:active={activeTab === "ai"} on:click={() => (activeTab = "ai")}
         ><span class="tab-label">AI review</span></button>
         <button
-          type="button" role="tab" aria-selected={activeTab === "proofread"} title="Proofreading"
+          type="button" role="tab" aria-selected={activeTab === "proofread"}
+          title={proofCount > 0 ? `Proofreading: ${proofCount} open on this verse` : "Proofreading"}
           class:active={activeTab === "proofread"} on:click={() => (activeTab = "proofread")}
         >
           <span class="tab-label">Proofreading</span>
+          <!-- As every tab's count: what is on the selected verse, not the
+               chapter the tab lists. The title says so. -->
           {#if proofCount > 0}<span class="tab-count">{proofCount}</span>{/if}
         </button>
       </div>

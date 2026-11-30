@@ -289,6 +289,10 @@ mark.reveal-flash { animation: reveal-flash 1.2s ease-out; }
 .ui-btn.primary:hover:not(:disabled) { color: #fff; filter: brightness(.94); }
 .ui-btn.danger { color: var(--danger); }
 .ui-btn.danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+/* The same shape in green, for a button that takes something in (#528:
+   Accept on a proofreading finding, beside a .danger Reject). */
+.ui-btn.success { color: var(--success); }
+.ui-btn.success:hover:not(:disabled) { border-color: var(--success); background: var(--success-bg); color: var(--success); }
 .ui-btn.quiet { border-color: transparent; background: transparent; color: var(--text-2); }
 .ui-btn.quiet:hover:not(:disabled) { background: var(--accent-bg); color: var(--accent); }
 .ui-btn.small { min-height: 28px; padding: 3px 9px; font-size: var(--fs-3xs); }

@@ -29158,3 +29158,50 @@ list; the counts in the tab against the header's; the mark in the dashboard
 table and the dialog; the export's new column; that the project still opens
 and reads as before; a backup folder `pre-workbench-v14-*` beside the
 database.
+
+## 2026-11-30 — #528 after Joel's first run of Accept and Reject in the desktop app: shorter cards, standard buttons
+
+Joel rebuilt the sidecars, ran `npm run tauri dev` on the branch and tried the
+tab. The frozen pair he built was checked first: `scripts/smoke_sidecars.py
+engine/dist/bridge-engine.exe` passed, the proofreading toolkit's ten tool
+calls among its steps. Four points from him.
+
+**1. "What is the 1 on the Proofreading tab, and why is its style different?"**
+It is the number of open proofreading findings on the selected verse, as every
+tab's count is about the selected verse; it read oddly beside a list headed
+"25 findings in chapter 1". Its style is not different: the selected tab's
+count is drawn filled (`.tabs button.active .tab-count`), and Proofreading was
+the selected tab. Nothing changed in how it is counted or drawn; the tab's
+title now says "Proofreading: 1 open on this verse". Left as it is, for him to
+say if the chapter's number would serve better there.
+
+**2. "Why no Accept on the introduction's findings?"** As decided: Accept opens
+the verse editor, and an introduction line is not a verse. It has its own
+editor (#507). Offering Accept there is one of the things the decision left
+open; not built.
+
+**3. The buttons.** Reject was grey at rest and red only under the pointer,
+beside a green Accept: two treatments in one row. Both are now the app's own
+small button (`.ui-btn small`): Reject is `.danger` (red text; red border and
+tint on hover), and Accept is a new `.ui-btn.success` in `index.css`, the same
+rule in green. Restore is the plain one. The pills are gone.
+
+**4. Too much on a card.** A card listed the reason in full, the reference's
+words, and a line of location, confidence and decision, so the issue and the
+fix were hard to pick out. At rest a card is now: where, severity, kind; the
+words and the proposal, a size larger than before; two lines of the reason
+(clamped); the buttons. **More**, at the end of the buttons' row, opens the
+rest of the reason and the two lines of notes, and becomes Less. Each card
+opens on its own.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 154
+files, 1591 tests passed (one new: a card at rest, More and Less, the buttons'
+classes). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python or Rust file
+changed in this round, so the sidecars Joel built are still current.
+
+**Not verified, for Joel in the desktop app.** The two-line clamp on a long
+reason (jsdom does not lay out, so the test checks the class, not the cut);
+the buttons' look at rest and under the pointer; the card's height now; More
+on a card whose reason is one line, where it only adds the notes.
