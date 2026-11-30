@@ -29499,3 +29499,42 @@ helps (`TranslationHelpsReview`), the flag dialog, the occurrences popup and
 the decision history list: not asked for, and each is its own component.
 `ProofreadingFindingCard` keeps its own copy of the card's styles; it could
 take `.ui-finding` too.
+
+## 2026-12-01 — #529, second part: the AI review tab, the translation helps and the three popups
+
+The entry above ended on what was left as it was. Joel said to do those too.
+Presentation only, as before: no handler, store or engine call changed.
+
+- **AI review tab** (`ReviewPanel.svelte`). Verse, Chapter and Book, and the
+  job's Cancel and Retry, are the app's small buttons (Cancel the red one).
+  The items of an AI explanation are cards, and the box round them is gone.
+  The job's status box and the error box keep their frames: they are notices,
+  not lists of findings.
+- **Core check's translation notes and words**
+  (`TranslationHelpsReview.svelte`). Each check was already a card of its own
+  kind; it is now `.ui-finding` with its tN or tW colour on the left edge, and
+  the box round the list is gone. Every button is the app's small one: Validate
+  and save and Save and hand off are the primary, Apply AI proposal the green,
+  Clear the red, the rest plain; the "×" on a selection row is a small icon.
+  Fields have the panel's border and focus ring.
+- **Flag dialog** (`FlagDialog.svelte`). Standard Cancel and Save flag; the
+  types are a row of chips; the fields as above.
+- **Occurrences popup** (`OccurrencesPopup.svelte`). An icon to close, rows
+  with a light hover, the reference as on a finding's card.
+- **Decision history** (`LanguageQaHistoryList.svelte` and its popup). Each
+  decision is a line with a rule at its start instead of a numbered item; the
+  popup's heading is the size of the other dialogs' and it closes on an icon.
+
+No button's name changed in this part, so no test had to follow.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1599 tests passed. `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python or Rust file
+changed. The desktop app.
+
+**Not verified, for Joel in the desktop app.** The AI review tab with a job
+running, finished and failed; a Core check card in each state (pending,
+selected, invalidated), the manual override's selection editor, and the
+resolution form; the flag dialog; the occurrences popup; a finding's History.
+None of these has a test that looks at how it is drawn.

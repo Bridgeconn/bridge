@@ -54,11 +54,12 @@
 {/if}
 
 <style>
-  .history { margin: 6px 0; padding-left: 18px; }
-  .history li { padding: 4px 0; border-bottom: 0; }
+  /* #529: each decision is a line with a rule at its start, not a numbered item. */
+  .history { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-2xs); }
+  .history li { padding: 3px 0 3px 10px; border-left: 2px solid var(--border-strong); }
   .decision { font-weight: 600; }
   .chosen, .flagged { margin-left: 6px; overflow-wrap: anywhere; }
   .meta { display: block; color: var(--text-3); font-size: var(--fs-2xs); }
-  .history-muted { color: var(--text-3); margin: 6px 0; }
-  .history-error { color: var(--danger); margin: 6px 0; }
+  .history-muted { color: var(--text-3); margin: 6px 0 0; font-size: var(--fs-2xs); }
+  .history-error { color: var(--danger); margin: 6px 0 0; font-size: var(--fs-2xs); }
 </style>

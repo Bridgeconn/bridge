@@ -940,19 +940,19 @@
             <span class="ai-run-label">Run for:</span>
             <div class="ai-run-buttons">
               <button
-                class="ai-scope-btn"
+                class="ui-btn small"
                 on:click={() => startAIReview("verse")}
                 disabled={$checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey) || aiJobBusy || $proofreadingRunning}
                 title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review for this verse in the background"}
               >Verse</button>
               <button
-                class="ai-scope-btn"
+                class="ui-btn small"
                 on:click={() => startAIReview("chapter")}
                 disabled={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
                 title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review across every verse in this chapter"}
               >Chapter</button>
               <button
-                class="ai-scope-btn"
+                class="ui-btn small"
                 on:click={() => startAIReview("book")}
                 disabled={$checkingProgress.running || aiJobBusy || $proofreadingRunning}
                 title={$proofreadingRunning ? AI_WAITS : "Run an evidence-grounded AI review across every verse in this book"}
@@ -989,9 +989,9 @@
               {/if}
               <div class="ai-job-actions">
                 {#if ["queued", "running", "cancelling"].includes(visibleAIJob.state)}
-                  <button on:click={cancelAIReview} disabled={visibleAIJob.state === "cancelling"}>{visibleAIJob.state === "cancelling" ? "Cancelling…" : "Cancel"}</button>
+                  <button class="ui-btn small danger" on:click={cancelAIReview} disabled={visibleAIJob.state === "cancelling"}><UiIcon name="close" />{visibleAIJob.state === "cancelling" ? "Cancelling…" : "Cancel"}</button>
                 {:else if ["failed", "cancelled"].includes(visibleAIJob.state)}
-                  <button on:click={retryAIReview}>Retry</button>
+                  <button class="ui-btn small" on:click={retryAIReview}><UiIcon name="rebuild" />Retry</button>
                 {/if}
               </div>
             </div>
@@ -1009,7 +1009,7 @@
               <p class="ai-error">{visibleAIExplainError}</p>
             </div>
           {:else if aiExplainResult}
-            <div class="section ai-explain-section">
+            <div class="section plain ai-explain-result">
               <div class="section-title">
                 AI explanation
                 {#if !aiExplainRestored}<span class="ai-cost">{aiUsageLine(aiExplainResult.usage)}</span>{/if}
@@ -1019,7 +1019,7 @@
               {/if}
               <p class="ai-summary">{aiExplainResult.summary}</p>
               {#each aiExplainResult.checkReviews as review}
-                <div class="finding ai-check-review">
+                <div class="finding ui-finding ai-check-review">
                   <div class="verdict">
                     <span class="badge {severityBadge[review.severity] ?? 'badge-review'}">{review.verdict}</span>
                     <span class="check-id">{review.tool}{review.group_id ? ` · ${review.group_id}` : ""}</span>
@@ -1029,7 +1029,7 @@
                 </div>
               {/each}
               {#each aiExplainResult.qaIssues as issue}
-                <div class="finding ai-qa-issue">
+                <div class="finding ui-finding ai-qa-issue">
                   <div class="verdict">
                     <span class="badge {severityBadge[issue.severity] ?? 'badge-review'}">{issue.severity}</span>
                     <span class="check-id">{issue.title}</span>
@@ -1168,22 +1168,22 @@
   .chapter-summary { margin: 0 0 8px; font-size: var(--fs-2xs); color: var(--text-2); }
   /* The bar's one action slot item: the count as text (#486). */
   .open-count { font-size: var(--fs-2xs); color: var(--text-2); white-space: nowrap; }
-  .ai-run-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .ai-run-label { font-size: var(--fs-sm); font-weight: 700; color: var(--text); white-space: nowrap; }
+  /* #529: the AI review tab's buttons are the app's own small ones, and its
+     explanation's items are cards, as on the other tabs. */
+  .ai-run-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .ai-run-label { font-size: var(--fs-xs); font-weight: 700; color: var(--text); white-space: nowrap; }
   .ai-run-buttons { display: flex; gap: 6px; margin-left: auto; }
-  .ai-scope-btn { padding: 7px 12px; font-size: var(--fs-xs); font-weight: 700; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--accent); cursor: pointer; white-space: nowrap; }
-  .ai-scope-btn:disabled { opacity: .55; cursor: not-allowed; }
+  .ai-run-buttons :global(.ui-btn) { font-weight: 700; color: var(--accent); }
+  .ai-explain-result .ai-summary { margin-bottom: 8px; }
   .empty-panel { padding: 10px 12px; font-size: var(--fs-sm); color: var(--text-3); display: flex; align-items: flex-start; gap: 10px; }
   .empty-panel span { flex: 1; }
   .ai-explain-section { border-color: var(--accent); }
   .ai-cost { margin-left: auto; font-size: var(--fs-2xs); font-weight: 400; color: var(--text-3); }
-  .ai-summary { font-size: var(--fs-sm); color: var(--text); line-height: 1.5; margin: 0 0 10px; }
+  .ai-summary { font-size: var(--fs-xs); color: var(--text); line-height: 1.5; margin: 0 0 10px; }
   .ai-error { font-size: var(--fs-sm); color: var(--danger); line-height: 1.5; margin: 0; }
   .ai-stale { font-size: var(--fs-xs); color: var(--warning); line-height: 1.5; margin: 0 0 8px; }
-  .ai-suggestion { font-size: var(--fs-xs); color: var(--accent); margin: -4px 0 8px; }
+  .ai-suggestion { font-size: var(--fs-2xs); color: var(--pass); margin: 0; }
   .ai-review-controls { border-color: var(--accent); }
-  .ai-job-actions button { padding: 6px; font-size: var(--fs-2xs); font-weight: 700; border-radius: 6px; border: 1px solid var(--border-strong); color: var(--accent); background: var(--surface); cursor: pointer; }
-  .ai-job-actions button:disabled { opacity: .55; cursor: not-allowed; }
   .ai-job-status { margin-top: 9px; padding: 8px; border-radius: 7px; color: var(--accent); background: var(--accent-bg); }
   .ai-job-status.failed { color: var(--danger); background: var(--danger-bg); }
   .ai-job-status > div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-2xs); }
@@ -1192,7 +1192,9 @@
   .ai-selection-tally { margin-top: 3px; color: inherit; }
   .ai-selection-tally b { color: inherit; }
   .ai-failure-list { margin-top: 7px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); font-size: var(--fs-3xs); line-height: 1.4; overflow-wrap: anywhere; }
-  .ai-job-actions { margin-top: 6px; }
+  .ai-job-actions { display: flex; gap: 6px; margin-top: 6px; }
+  .ai-job-actions :global(.ui-btn) { gap: 5px; font-weight: 700; background: var(--surface); }
+  .ai-job-actions :global(.ui-btn svg) { width: 14px; height: 14px; }
   .ai-job-background { margin-top: 9px; padding: 8px; border-radius: 7px; font-size: var(--fs-3xs); line-height: 1.4; color: var(--text-2); background: var(--surface-2); }
   .ai-control-error { margin: 8px 0 0; font-size: var(--fs-2xs); line-height: 1.4; color: var(--danger); overflow-wrap: anywhere; }
   /* #487: the Language QA tab is its own component; it lays out the full
