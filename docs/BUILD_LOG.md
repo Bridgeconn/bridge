@@ -29668,3 +29668,106 @@ before the state, and a record that fails); every engine test matching
 
 **Not run.** The full engine suite locally; the Rust checks; the desktop app.
 None of the four fixes has been seen in the app.
+
+## 2026-12-01 — PRs #530 and #531 merged: #528 and #529 are on main
+
+**What Joel asked.** After testing the Accept round: a copy of `main`, the pull
+requests, everything merged, the points for the team, and the release got ready
+for the project head's approval. Later the same day: carry on without him and
+draft the release too; he publishes after approval.
+
+**Done.**
+
+- `copyMain1-12-26` on GitHub at `c75a796e`, the commit `main` was on before
+  either merge.
+- **PR #530** (`proofread-per-book-528`, closes #528) merged as `d4a8d1b5`.
+  `ci.yml` passed on its head `bb7288fc`: the frontend job and the full engine
+  suite (50 minutes). The Rust job did not run: no Rust file changed. The four
+  fixes from its review are in the entry above.
+- **PR #531** (`review-panel-restyle-529`, closes #529) merged as `10fb0839`.
+  `ci.yml` passed on its head `2fc80e7b`: the frontend job; against `main` after
+  #530 it changes no engine or Rust file. The review bot's three points on it
+  were all text contrast of the app's shared colour tokens, left as on #530.
+- Both issues closed by the merges and set to Done on the project board.
+
+**Not verified.** As listed on the two pull requests. Above all: the last two
+engine commits of #528 (`12c52ef6`, `ed7b3d8f`) and the four review fixes
+(`f55e31ef`) have run in tests only. The sidecars on Joel's machine were built
+on 2026-11-30 17:45, before all three, so the desktop app he tested did not
+have them: the progress bar inside a one-book run, the faster cancel, a
+decision on a finished book during a run, the engine's refusal of an AI review
+during a run, the verse menu's AI review during a run, and a book's record
+written before it is shown done. They are for the drafted installer.
+
+## 2026-12-01 — Upgrade check before 0.28.0: a project made with 0.27.0 opens and keeps its work
+
+**Why.** The workbench goes from v13 to v14 in this release, and the team works
+on real projects. The same check as before 0.27.0.
+
+**What differs between v0.27.0 and `main` in what is kept on disk.** The
+workbench database: one new table, `proofreading_decisions`, nothing existing
+touched. The semantic database (v16) and `workspace.sqlite3` (v5) are
+unchanged, and so are `_PRE_CUTOVER_STORE_DIRS` and `_PRE_CUTOVER_STORE_FILES`.
+
+**Run and watched.** The v0.27.0 engine was extracted from the tag
+(`git archive v0.27.0 engine`) and run from source with `LOCALAPPDATA` pointed
+at a throwaway folder. With it: a two-book USFM folder (Ruth with an
+introduction, a heading and poetry lines; Jonah) was imported, a verse edited,
+a verse checked, a terminology rule recorded, and two proofreading findings
+stored as a run would store them (`save_proofreading_results`). Workbench v13,
+12 `change_log` rows, Jonah a lazy stub. Then the same folder and project were
+opened by the current engine (`main` at `d4a8d1b5`):
+
+- `project.list` showed the project; no workspace recovery ran; the progress
+  cache was reported fresh.
+- `project.open` succeeded and the workbench became v14, after a backup
+  `backups/pre-workbench-v14-<stamp>` was made. No project file outside
+  Bridge's own folders changed (every file's sha256 compared), no table lost a
+  row, and the only new table is `proofreading_decisions`.
+- The edited verse and the terminology rule read back as saved.
+- `book.introduction`, `chapter.verseData`, `project.listBookProgress`,
+  `proofreading.status` and `proofreading.report` all answered.
+- `proofreading.rows` returned the two findings stored by 0.27.0 with none
+  rejected; `proofreading.decide` rejected one, restored it, and rejected the
+  other.
+- A new edit and a new check were written, and the lazy sibling opened and
+  became a v14 book.
+- The v0.27.0 engine then refused the project: "Workbench schema 14 is newer
+  than supported v13". A project opened by the new version cannot go back.
+
+**Not verified.** The engine from source, not the two installers: the in-app
+update from an installed 0.27.0 was not tried. A small new project, not one of
+the team's. The two findings were stored directly, not by a 0.27.0 run with an
+AI, so `proofreadRuns[]` was empty and the report listed both books as not
+run. Two devices on different versions syncing through a hub were not tried.
+
+## 2026-12-01 — Release 0.28.0: version bumped
+
+**Approval.** Not given yet. Joel asked for the release to be built and drafted
+ahead of it: he is sending the list of changes to the team group for the
+project head's approval and will publish the draft himself once it comes. The
+maintainer is on leave; the decisions taken for the team on #528 (Accept,
+Reject with workbench v14, the per-book hold, Accept beyond a verse's words)
+would ship before his review, as the three of 0.27.0 did.
+
+**What it holds since 0.27.0.** #528: proofreading one book from its row, the
+book's report in the dashboard card, the Proofreading tab in the Review panel,
+Accept and Reject, reports during a run, a moving progress bar, a cancel that
+does not wait, and a run that holds only the books it has still to read.
+#529: the Review panel's other tabs in the same look.
+
+**Version.** 0.27.0 to 0.28.0 in the same nine files as the 0.27.0 release
+commit (`31e9f57`).
+
+**Run on the bumped tree.** `tests/service/test_version_consistency.py` (6
+passed); `npm run check` (0 errors, 0 warnings); `npm run test` (155 files,
+1617 passed); `npm run build`; `cargo test` (23 passed).
+
+**Not run.** `cargo check` failed locally with the bare "Access is denied" of
+gotcha 13: Joel's development app was open and held `bridge-engine.exe`. It was
+left open; `ci.yml`'s Rust job runs `cargo check` on this commit, and the tag
+waits for it. The full engine suite was not run again for a change of version
+strings; CI runs it on this commit.
+
+**To say in the release notes.** A project opened by 0.28.0 cannot be opened
+by 0.27.0 again (workbench v14), so a team updates together.
