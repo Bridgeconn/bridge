@@ -261,6 +261,36 @@ describe("ProofreadingReviewTab", () => {
       await waitFor(() => expect(get(editText)).toBe("before better a after"));
     });
 
+    // Joel for the team, 2026-12-01: Accept wherever the text has an editor.
+    it("offers Accept on an introduction's finding, goes to chapter 1 and asks the introduction's own editor", async () => {
+      const { lineProposalRequest } = await import("../../proofreadingAccept");
+      api.proofreadingRows.mockResolvedValue({ bookId: "tit", files: {}, rows: [
+        finding("intro", { chapter: "Intro", verse: "", location: "Introduction", suggested: "better intro" }),
+        finding("c", { chapter: "2", verse: "8" }),
+      ] });
+      const asked: string[] = [];
+      const stop = lineProposalRequest.subscribe((request) => {
+        if (!request) return;
+        asked.push(`${request.kind}:${request.row.id}`);
+        lineProposalRequest.set(null);
+        request.answer({ opened: true, replaced: true, message: "The proposal is in the introduction line, selected." });
+      });
+      try {
+        const { onNavigate } = mount({ chapter: "2", verse: "8" });
+        await ready();
+        await fireEvent.click(showAll());
+        await fireEvent.click(within(cardOf("intro")).getByRole("button", { name: "Accept" }));
+        // The introduction is shown above chapter 1: the editor goes there first.
+        await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("TIT", "1", ""));
+        await waitFor(() => expect(asked).toEqual(["introduction:intro"]));
+        expect(await within(cardOf("intro")).findByRole("status")).toHaveTextContent(/proposal is in the introduction line/);
+        // Nothing of a verse was opened.
+        expect(get(editingVerse)).toBe("");
+      } finally {
+        stop();
+      }
+    });
+
     it("says a proposal is applied once its words are in the verse, and offers it no more", async () => {
       mount({ verse: "1" });
       await ready();

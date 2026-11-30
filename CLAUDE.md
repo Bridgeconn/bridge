@@ -525,11 +525,14 @@ words it quotes in the reader (`proofreadingReveal.ts`): from outside, with the
 CSS Custom Highlight API, because a proofreading finding is not a mark in the
 verse text and must not become one. A finding is still not a `QaFinding`, has
 no stored status and no decision. **Accept** on a card (Joel for the team,
-2026-11-30, DECISIONS.md) opens the finding's verse in the verse editor with the
-proposal in place of the quoted words, selected (`proofreadingAccept.ts`): the
-reviewer changes it if they wish and saves there, through `verse.edit`, or
-cancels. Nothing is written by the tab, and whether a proposal was taken is read
-off the verse's text, never stored. **Reject** (same decision, same day) sets a
+2026-11-30, widened 2026-12-01, DECISIONS.md) opens the finding's text in the
+editor that text already has, with the proposal in place of the quoted words,
+selected (`proofreadingAccept.ts`): the verse editor for a verse's words and for
+a footnote or cross-reference in it, a heading's own editor, an introduction
+line's own editor. The reviewer changes it if they wish and saves there, through
+that editor's own writer (`verse.edit`, `heading.edit`, `book.introduction.edit`),
+or cancels. Nothing is written by the tab, and whether a proposal was taken is
+read off the text, never stored. **Reject** (same decision, same day) sets a
 finding aside: `proofreading.decide` keeps "rejected" or "restored" for the open
 book's finding in `proofreading_decisions` (workbench v14, this computer only).
 A rejected finding leaves the tab's lists and counts for a Rejected list at
@@ -1001,12 +1004,14 @@ raise it as a question in the issue rather than deciding it in a commit:
   the verse editor with the proposal put in place of the quoted words, and the
   reviewer saves it there or cancels. That adds no writer and no path around
   the editor: it is the reviewer's typed save with the first keystrokes done
-  for them. **Reject** was decided with it: a finding is set aside, or
-  restored, in `proofreading_decisions` on this computer, and nothing else
-  about it changes. Everything past that is still a question: a write without
-  the reviewer's save, more than one finding at a time, a finding outside a
-  verse's own words (a heading, a footnote, the introduction), any other
-  stored decision on a finding (an acceptance, a note, a status), syncing the
+  for them. On 2026-12-01 the same Accept was allowed for a footnote or a
+  cross-reference (the verse editor), a heading and a line of the introduction
+  (each in its own #507 editor, through its own writer). **Reject** was decided
+  with it: a finding is set aside, or restored, in `proofreading_decisions` on
+  this computer, and nothing else about it changes. Everything past that is
+  still a question: a write without the reviewer's save, more than one finding
+  at a time, changing a marker or adding or removing a heading or a line, any
+  other stored decision on a finding (an acceptance, a note, a status), syncing the
   rejections to the hub, and letting a rejection change what a run sends or
   what a report counts
 

@@ -193,3 +193,74 @@ describe("BookIntroduction editing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Edit the outline title: Outline" })).toBeDisabled());
   });
 });
+
+// #528 (Joel for the team, 2026-12-01): Accept on a proofreading finding that
+// is in the introduction opens the line that holds its words, in the line's
+// own editor, with the proposal in place.
+describe("BookIntroduction taking a proofreading proposal", () => {
+  const row = (original: string, suggested: string) => ({ id: "f", book: "PSA", chapter: "Intro", verse: "",
+    issueType: "Possible typo", category: "Typo", severity: "Low", confidence: "Medium", original, suggested,
+    explanation: "", referenceNote: "", decisionNeeded: "No", location: "Introduction", anchor: "" });
+
+  async function ask(original: string, suggested: string) {
+    const { lineProposalRequest } = await import("../../proofreadingAccept");
+    return new Promise<{ opened: boolean; replaced: boolean; message: string }>((resolve) => {
+      lineProposalRequest.set({ kind: "introduction", row: row(original, suggested), answer: resolve } as never);
+    });
+  }
+
+  it("opens the line that holds the words, the proposal in and selected, and saves nothing", async () => {
+    introOpen.set(false);  // folded: it is opened for the reviewer
+    render(BookIntroduction);
+    await screen.findByRole("region", { name: "Book introduction" });
+    const outcome = await ask("hymn book", "book of hymns");
+    expect(outcome).toMatchObject({ opened: true, replaced: true });
+    expect(outcome.message).toMatch(/proposal is in the introduction line, selected.*Ctrl\+Enter/);
+    const area = screen.getByLabelText("Text of the introduction paragraph") as HTMLTextAreaElement;
+    // The line's stored string, markers and all, with only the quoted words changed.
+    expect(area.value).toBe("The book of \\bk Psalms\\bk* is a book of hymns.");
+    expect(area.value.slice(area.selectionStart, area.selectionEnd)).toBe("book of hymns");
+    expect(area.hasAttribute("data-proofread-proposal")).toBe(true);
+    expect(editIntroduction).not.toHaveBeenCalled();
+  });
+
+  it("saves through the introduction's own writer, with the line the edit started from", async () => {
+    editIntroduction.mockResolvedValue({ entry: entry(5, "ip", "The book of \\bk Psalms\\bk* is a book of hymns."), warnings: [] });
+    render(BookIntroduction);
+    await screen.findByRole("region", { name: "Book introduction" });
+    await ask("hymn book", "book of hymns");
+    await fireEvent.keyDown(screen.getByLabelText("Text of the introduction paragraph"), { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(editIntroduction).toHaveBeenCalledWith(5, "The book of \\bk Psalms\\bk* is a book of hymns.", PARAGRAPH));
+  });
+
+  it("does not guess: words in two lines, or in none as stored, open nothing", async () => {
+    render(BookIntroduction);
+    await screen.findByRole("region", { name: "Book introduction" });
+    // "line" stands in the last entry only; "o" stands in several.
+    const many = await ask("o", "0");
+    expect(many).toMatchObject({ opened: false, replaced: false });
+    expect(many.message).toMatch(/stand in \d+ lines of the introduction/);
+    // The words as read ("book of Psalms") are split by a marker in the stored line.
+    const none = await ask("book of Psalms", "Book of Psalms");
+    expect(none.message).toMatch(/not in the introduction as it is stored/);
+    expect(document.querySelector("textarea")).toBeNull();
+  });
+
+  it("says the introduction is not on screen from another chapter", async () => {
+    render(BookIntroduction);
+    await screen.findByRole("region", { name: "Book introduction" });
+    currentChapter.set("2");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Book introduction" })).toBeNull());
+    expect((await ask("hymn book", "book of hymns")).message).toMatch(/introduction is not on screen/);
+  });
+
+  it("gives its lines, as stored, for the Proofreading tab to read a proposal's state from", async () => {
+    const { introductionLines } = await import("../../proofreadingAccept");
+    render(BookIntroduction);
+    await screen.findByRole("region", { name: "Book introduction" });
+    let lines: string[] | null = null;
+    const stop = introductionLines.subscribe((value) => { lines = value; });
+    stop();
+    expect(lines).toEqual(ENTRIES.map((item) => item.text));
+  });
+});

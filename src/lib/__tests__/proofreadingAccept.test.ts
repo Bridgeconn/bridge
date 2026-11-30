@@ -5,9 +5,10 @@ const api = vi.hoisted(() => ({ editVerse: vi.fn() }));
 vi.mock("../api/bridgeClient", () => ({ bridge: api }));
 
 import {
-  PROPOSAL_ATTRIBUTE, isVerseTextFinding, openProofreadingProposal, proposalState, verseTextFor,
+  PROPOSAL_ATTRIBUTE, acceptKind, chapterHeadings, isVerseTextFinding, lineProposalRequest, openProofreadingProposal,
+  placeProposal, proposalState, verseTextFor,
 } from "../proofreadingAccept";
-import { checkingProgress, currentChapter, selectedVerse, verseTexts } from "../stores";
+import { checkingProgress, currentChapter, headingsByVerse, selectedVerse, verseTexts } from "../stores";
 import { cancelVerseEdit, editText, editingChapter, editingVerse, startVerseEdit } from "../verseEditor";
 import type { ProofreadingRow } from "../types/proofreading";
 
@@ -39,12 +40,26 @@ describe("proofreadingAccept", () => {
     document.body.innerHTML = "";
   });
 
-  it("offers only a finding in a verse's own words", () => {
-    expect(isVerseTextFinding(finding())).toBe(true);
-    expect(isVerseTextFinding(finding({ location: "" }))).toBe(true);
+  // Joel for the team, 2026-12-01: Accept for every finding whose text has an
+  // editor. Which editor depends on where the finding is.
+  it("knows which editor a finding's proposal goes into", () => {
+    expect(acceptKind(finding())).toBe("verse");
+    expect(acceptKind(finding({ location: "" }))).toBe("verse");
+    // A footnote and a cross-reference are part of the verse's stored string.
+    expect(acceptKind(finding({ location: "Footnote" }))).toBe("verse");
+    expect(acceptKind(finding({ location: "Cross-reference" }))).toBe("verse");
+    expect(acceptKind(finding({ location: "Heading" }))).toBe("heading");
+    expect(acceptKind(finding({ chapter: "Intro", verse: "", location: "Introduction" }))).toBe("introduction");
+    expect(acceptKind(finding({ chapter: "1", verse: "", location: "Introduction" }))).toBe("introduction");
+    expect(acceptKind(finding({ verse: "", location: "" }))).toBeNull();
+    expect(isVerseTextFinding(finding({ location: "Footnote" }))).toBe(true);
     expect(isVerseTextFinding(finding({ location: "Heading" }))).toBe(false);
-    expect(isVerseTextFinding(finding({ location: "Footnote" }))).toBe(false);
-    expect(isVerseTextFinding(finding({ chapter: "Intro", verse: "", location: "Introduction" }))).toBe(false);
+  });
+
+  it("places a proposal only where the quoted words stand once", () => {
+    expect(placeProposal("a blamless man", finding())).toEqual({ at: 2, count: 1, next: "a blameless man" });
+    expect(placeProposal("blamless, blamless", finding())).toEqual({ at: -1, count: 2, next: "blamless, blamless" });
+    expect(placeProposal("above reproach", finding())).toEqual({ at: -1, count: 0, next: "above reproach" });
   });
 
   it("finds the verse a finding is on, by its id or the bridge that holds its number", () => {
@@ -58,7 +73,19 @@ describe("proofreadingAccept", () => {
     expect(proposalState(finding(), { "1:7": VERSE.replace("blamless", "blameless") })).toBe("applied");
     expect(proposalState(finding(), { "1:7": "For an overseer must be above reproach." })).toBe("changed");
     expect(proposalState(finding(), {})).toBe("unknown");
-    expect(proposalState(finding({ location: "Heading" }), { "1:7": VERSE })).toBe("unknown");
+    // A heading's and the introduction's are read from their own text.
+    const heading = finding({ location: "Heading" });
+    expect(proposalState(heading, { "1:7": VERSE })).toBe("unknown");
+    expect(proposalState(heading, {}, { "1:5": [{ tag: "s", text: "A blamless elder" }] })).toBe("open");
+    expect(proposalState(heading, {}, { "1:5": [{ tag: "s", text: "A blameless elder" }] })).toBe("applied");
+    // Neither the words nor the proposal: the reading's "heading" may not be one of Bridge's.
+    expect(proposalState(heading, {}, { "1:5": [{ tag: "s", text: "Elders" }] })).toBe("unknown");
+    expect(proposalState(heading, {}, { "2:1": [{ tag: "s", text: "A blamless elder" }] })).toBe("unknown");
+    const intro = finding({ chapter: "Intro", verse: "", location: "Introduction" });
+    expect(proposalState(intro, {}, {}, null)).toBe("unknown");
+    expect(proposalState(intro, {}, {}, ["Paul wrote", "to a blamless man"])).toBe("open");
+    expect(proposalState(intro, {}, {}, ["Paul wrote", "to a blameless man"])).toBe("applied");
+    expect(proposalState(intro, {}, {}, ["Paul wrote"])).toBe("unknown");
     // A proposal that adds to the quoted words still holds them.
     const adds = finding({ original: "God", suggested: "the God" });
     expect(proposalState(adds, { "1:7": "as God's steward" })).toBe("open");
@@ -118,10 +145,72 @@ describe("proofreadingAccept", () => {
     expect(get(editText)).toBe("must be \\w blam\\w*less");
   });
 
-  it("refuses where it has no business: another verse, an edit in hand, a run, no proposal, a heading", async () => {
+  it("puts a footnote's proposal into the verse's stored string, where the note is", async () => {
+    verseTexts.set({ "1:7": "For an overseer\\f + \\ft a blamless note\\f* must be above reproach." });
+    const outcome = await openProofreadingProposal(finding({ location: "Footnote" }));
+    expect(outcome).toMatchObject({ opened: true, replaced: true });
+    expect(get(editText)).toBe("For an overseer\\f + \\ft a blameless note\\f* must be above reproach.");
+  });
+
+  describe("a heading's and the introduction's", () => {
+    beforeEach(() => { vi.useFakeTimers(); headingsByVerse.set({}); lineProposalRequest.set(null); });
+    afterEach(() => { vi.useRealTimers(); headingsByVerse.set({}); lineProposalRequest.set(null); });
+    const heading = () => finding({ location: "Heading", verse: "4" });
+
+    it("lists a chapter's headings with the verse each introduces", () => {
+      expect(chapterHeadings("1", { "1:5": [{ tag: "s", text: "Elders" }, { tag: "r", text: "(1 Tim 3)" }],
+        "2:1": [{ tag: "s", text: "Other" }] })).toEqual([
+        { verse: "5", index: 0, heading: { tag: "s", text: "Elders" } },
+        { verse: "5", index: 1, heading: { tag: "r", text: "(1 Tim 3)" } },
+      ]);
+    });
+
+    it("asks the heading that holds the words, found by its words and not by the reading's verse", async () => {
+      // The reading put the heading on verse 4; Bridge keeps it with verse 5, which it introduces.
+      headingsByVerse.set({ "1:5": [{ tag: "s", text: "Elders" }, { tag: "s", text: "A blamless elder" }] });
+      const asked: unknown[] = [];
+      const stop = lineProposalRequest.subscribe((request) => {
+        if (!request) return;
+        asked.push({ kind: request.kind, chapter: request.chapter, verse: request.verse, index: request.index });
+        lineProposalRequest.set(null);
+        request.answer({ opened: true, replaced: true, message: "in" });
+      });
+      try {
+        expect(await openProofreadingProposal(heading())).toEqual({ opened: true, replaced: true, message: "in" });
+        expect(asked).toEqual([{ kind: "heading", chapter: "1", verse: "5", index: 1 }]);
+        // Nothing of a verse was opened.
+        expect(get(editingVerse)).toBe("");
+      } finally {
+        stop();
+      }
+    });
+
+    it("does not guess between two headings, and says so when none holds the words or it is another chapter", async () => {
+      headingsByVerse.set({ "1:5": [{ tag: "s", text: "blamless" }], "1:9": [{ tag: "s", text: "blamless again" }] });
+      expect((await openProofreadingProposal(heading())).message).toMatch(/stand in 2 headings of this chapter/);
+      headingsByVerse.set({ "1:5": [{ tag: "s", text: "Elders" }] });
+      expect((await openProofreadingProposal(heading())).message).toMatch(/not in a heading of this chapter/);
+      expect((await openProofreadingProposal(finding({ location: "Heading", chapter: "2" }))).message)
+        .toBe("The editor is not on this chapter.");
+      expect(get(lineProposalRequest)).toBeNull();
+    });
+
+    it("asks the introduction, and says it is not on screen when nothing answers", async () => {
+      const pending = openProofreadingProposal(finding({ chapter: "Intro", verse: "", location: "Introduction" }));
+      await Promise.resolve();
+      expect(get(lineProposalRequest)?.kind).toBe("introduction");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await pending).toMatchObject({ opened: false, replaced: false });
+      expect((await pending).message).toMatch(/introduction is not on screen/);
+      // The request is not left lying for a component that mounts later.
+      expect(get(lineProposalRequest)).toBeNull();
+    });
+  });
+
+  it("refuses where it has no business: another verse, an edit in hand, a run, no proposal, nowhere to put it", async () => {
     expect((await openProofreadingProposal(finding({ verse: "9" }))).message).toBe("The editor is not on this verse.");
     expect((await openProofreadingProposal(finding({ suggested: "" }))).opened).toBe(false);
-    expect((await openProofreadingProposal(finding({ location: "Heading" }))).opened).toBe(false);
+    expect((await openProofreadingProposal(finding({ verse: "", location: "" }))).opened).toBe(false);
 
     checkingProgress.set({ ...(idle as object), running: true } as never);
     expect((await openProofreadingProposal(finding())).message).toMatch(/in progress/);
