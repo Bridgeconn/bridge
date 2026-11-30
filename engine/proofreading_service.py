@@ -24,6 +24,11 @@ What a run touches:
 - it **never** writes Scripture, alignment, findings or a decision, and it
   sends nothing to Paratext.
 
+Beside the run, and never by it: `proofreading.decide` (#528) records a
+reviewer's Reject on one finding of the open book, or takes it back, in that
+book's workbench (`proofreading_decisions`, v14). It writes no Scripture
+either; a rejected finding is still a row in the report, marked as set aside.
+
 The reader is whatever Settings > AI provider is set to, through
 `BridgeEngine._ai_client`: an API key or a ChatGPT sign-in. Nothing here runs
 unless a reviewer starts it, and nothing on the import, open or check path
@@ -40,7 +45,7 @@ from typing import Any
 
 import proofreading_jobs as jobs
 from tc_ai_bridge import proofreading as toolkit
-from tc_ai_bridge.ai_client import AIError, AIPlanLimitError, usage_dict
+from tc_ai_bridge.ai_client import AIError, AIPlanLimitError, AIUsage, usage_dict
 from tc_ai_bridge.language_packs.reference_text import _source_files, detect, fingerprint
 from tc_ai_bridge.language_qa_xrefs import source_of
 from tc_ai_bridge.model_router import DEFAULT_PRICES, estimate_cost
@@ -49,12 +54,17 @@ from tc_ai_bridge.project_import import (
     PROOFREAD_RUNS_KEY, collection_projects, collection_qa_runs, materialize_lazy_project, record_collection_qa_run,
 )
 from tc_ai_bridge.qa_report import write_report_rows
-from tc_ai_bridge.tc_project import ProjectError, TranslationCoreProject, peek_proofreading_results
+from tc_ai_bridge.tc_project import (
+    PROOFREADING_DECISIONS, ProjectError, TranslationCoreProject, peek_proofreading_results,
+    peek_rejected_proofreading_findings,
+)
 from tc_ai_bridge.usfm_verse import plain_text
 
 # One request reads up to three chapters with the reference beside them and
 # may reason for a while before answering.
 ASK_TIMEOUT_SECONDS = 900.0
+# How often a request in hand is asked whether the run was cancelled (#528).
+CANCEL_POLL_SECONDS = 0.2
 
 EXPORT_COLUMNS: list[dict[str, str]] = [
     {"key": "book", "label": "Book"}, {"key": "chapter", "label": "Chapter"}, {"key": "verse", "label": "Verse"},
@@ -63,6 +73,9 @@ EXPORT_COLUMNS: list[dict[str, str]] = [
     {"key": "original", "label": "Original"}, {"key": "suggested", "label": "Suggested correction"},
     {"key": "explanation", "label": "Explanation"}, {"key": "referenceNote", "label": "Reference note"},
     {"key": "decisionNeeded", "label": "Reviewer decision needed"}, {"key": "location", "label": "Location"},
+    # #528: "Yes" for a finding a reviewer rejected, so a file that leaves the
+    # app does not hand someone a proposal that was already set aside.
+    {"key": "rejected", "label": "Rejected"},
 ]
 
 _NO_REFERENCE_LINE = re.compile(r"^Target books with no reference file:\s*(.*)$", re.MULTILINE)
@@ -299,7 +312,8 @@ class ProofreadingService:
             done = run.get("state") == "done"
             books.append({
                 "bookId": book["bookId"], "bookName": book["bookName"], "path": book["path"],
-                "state": "done" if done else "pending", "elapsedSeconds": run.get("elapsedSeconds"),
+                "state": "done" if done else "pending", "percent": 100 if done else 0,
+                "elapsedSeconds": run.get("elapsedSeconds"),
                 "findings": int(run.get("findings") or 0), "bySeverity": dict(run.get("bySeverity") or {}),
                 "chunksDone": 0, "chunksTotal": 0, "usage": dict(run.get("usage") or {}),
                 "error": None, "note": None, "completedAt": run.get("completedAt"),
@@ -382,7 +396,35 @@ class ProofreadingService:
                            ("csv", folder / f"{book_id.upper()}_QA_Issues.csv")):
             if file.is_file():
                 files[name] = str(file)
-        return {"bookId": book_id, "rows": rows, "files": files}
+        return {"bookId": book_id, "rows": rows, "files": files,
+                "rejected": peek_rejected_proofreading_findings(path)}
+
+    # -- proofreading.decide ---------------------------------------------------
+
+    def decide(self, finding_id: Any, decision: Any) -> dict[str, Any]:
+        """Reject one finding of the open book, or restore it (#528). The open
+        book only: its workbench is the one open for writing. Not while the
+        run in progress still has this book to read: its findings are about
+        to be rewritten. A book the run has finished, or was never reading,
+        is free. A finding that is not in the book's report cannot be
+        rejected; a rejection of one that has since gone can still be taken
+        back."""
+        engine = self.engine
+        engine._require_project()
+        if str(engine.project.book_id or "").lower() in self.jobs.unfinished_books():
+            raise jobs.ProofreadingJobConflict(
+                "This book is still to be read by the proofreading run in progress; wait for it or cancel the run.")
+        if not isinstance(finding_id, str) or not finding_id.strip():
+            raise ProjectError("findingId is required.")
+        if decision not in PROOFREADING_DECISIONS:
+            raise ProjectError(f"decision must be one of: {', '.join(PROOFREADING_DECISIONS)}.")
+        project = engine.project
+        finding = next((row for row in project.load_proofreading_results() if str(row.get("id")) == finding_id), None)
+        if finding is None and decision == "rejected":
+            raise ProjectError("That finding is not in this book's proofreading report.")
+        project.set_proofreading_decision(finding_id, decision, finding=finding)
+        return {"bookId": project.book_id, "findingId": finding_id, "decision": decision,
+                "rejected": project.rejected_proofreading_findings()}
 
     def export(self, output_path: str, fmt: str = "csv", book_ids: Any = None) -> dict[str, Any]:
         """The stored findings of the chosen books (all that have any, when
@@ -395,7 +437,9 @@ class ProofreadingService:
         for book in self._books():
             if wanted is not None and book["bookId"].lower() not in wanted:
                 continue
-            rows.extend(peek_proofreading_results(book["path"]))
+            rejected = set(peek_rejected_proofreading_findings(book["path"]))
+            rows.extend({**row, "rejected": "Yes" if str(row.get("id")) in rejected else ""}
+                        for row in peek_proofreading_results(book["path"]))
         # A finding's words come from a model or from the text: a cell that a
         # spreadsheet would read as a formula is written as text.
         keys = [column["key"] for column in EXPORT_COLUMNS]
@@ -545,6 +589,55 @@ class _Run:
             offset = int(handed.group(2))
         client = self.client
         mark = client.usage_mark()
+        # How far the client's call log has gone into the app's usage total.
+        # Two threads move it (this one, and a request given up on a cancel
+        # when it finally ends), so each call is counted once, by whoever
+        # gets to it first.
+        counted = {"upto": mark}
+
+        def count_new() -> None:
+            with self._usage_lock:
+                end = client.usage_mark()
+                usage, cost = AIUsage(), 0.0
+                for call_usage, call_cost in client.call_log[counted["upto"]:end]:
+                    usage, cost = usage + call_usage, cost + call_cost
+                counted["upto"] = end
+                fresh = usage_dict(usage)
+                if fresh["calls"]:
+                    engine.settings.record_ai_usage(fresh["totalTokens"], round(float(cost), 6))
+
+        def request(name: str, schema: dict[str, Any], instructions: str, text: str) -> dict[str, Any]:
+            """One request to the reader, given up as soon as the run is
+            cancelled (#528). The request cannot be stopped: it is one HTTP
+            call that may take minutes, and a cancel used to wait for it. So
+            it runs on its own thread while this one watches the cancel flag.
+            On a cancel its answer is no longer waited for: the thread is
+            left to finish, the answer is dropped, and what it cost is still
+            counted when it ends, since the provider charges for it either way."""
+            box: dict[str, Any] = {}
+            given_up = threading.Event()
+
+            def send() -> None:
+                try:
+                    box["result"] = client.proofread(
+                        instructions, text, name, schema, prompt_cache_key=self.cache_key,
+                        timeout=ASK_TIMEOUT_SECONDS)
+                except BaseException as exc:  # handed to the waiting thread, if one still waits
+                    box["error"] = exc
+                finally:
+                    if given_up.is_set():
+                        count_new()
+
+            sender = threading.Thread(target=send, name="bridge-proofreading-ask", daemon=True)
+            sender.start()
+            while sender.is_alive():
+                sender.join(CANCEL_POLL_SECONDS)
+                if sender.is_alive() and cancelled():
+                    given_up.set()
+                    raise toolkit.ProofreadingCancelled("Proofreading was cancelled.")
+            if "error" in box:
+                raise box["error"]
+            return box["result"]
 
         def ask(name: str, schema: dict[str, Any], instructions: str, text: str) -> dict[str, Any]:
             last: Exception | None = None
@@ -555,9 +648,7 @@ class _Run:
                 if reason:
                     raise AIPlanLimitError(reason)
                 try:
-                    return client.proofread(
-                        instructions, text, name, schema, prompt_cache_key=self.cache_key,
-                        timeout=ASK_TIMEOUT_SECONDS)
+                    return request(name, schema, instructions, text)
                 except AIPlanLimitError:
                     raise
                 except AIError as exc:  # one more try: a cut-off answer, a passing fault
@@ -569,11 +660,8 @@ class _Run:
             return {**usage_dict(usage), "estimatedCostUSD": round(float(cost), 6)}
 
         def settle() -> dict[str, Any]:
-            usage = spent()
-            if usage["calls"]:
-                with self._usage_lock:
-                    engine.settings.record_ai_usage(usage["totalTokens"], usage["estimatedCostUSD"])
-            return usage
+            count_new()
+            return spent()
 
         try:
             outcome = toolkit.proofread_book(

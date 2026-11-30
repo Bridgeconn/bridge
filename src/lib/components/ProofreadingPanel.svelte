@@ -15,9 +15,9 @@
   import { tooltip } from "../tooltip";
   import { formatDuration as duration } from "../collectionQa";
   import {
-    cancelProofreading, pauseProofreading, proofreading, refreshProofreading, startProofreading,
+    cancelProofreading, pauseProofreading, proofreading, proofreadingRecord, refreshProofreading, startProofreading,
   } from "../proofreading";
-  import type { ProofreadingBook, ProofreadingSnapshot } from "../types/proofreading";
+  import type { ProofreadingBook, ProofreadingReport, ProofreadingSnapshot } from "../types/proofreading";
   import ProofreadingStartDialog from "./ProofreadingStartDialog.svelte";
   import ProofreadingReportDialog from "./ProofreadingReportDialog.svelte";
 
@@ -27,6 +27,8 @@
    *  book's job, a book being opened): the dialog still opens, but Start is
    *  disabled. */
   export let checkRunning = false;
+  /** #528: a row of the report opens its verse in the editor. */
+  export let onNavigate: ((book: string, chapter: string, verse: string, text: string) => void) | null = null;
 
   let error = "";
   let busy = false;
@@ -39,19 +41,27 @@
 
   $: snapshot = $proofreading;
   $: active = snapshot ? ["queued", "running", "cancelling"].includes(snapshot.state) : false;
-  $: read = snapshot ? snapshot.books.filter((b) => b.state === "done" || b.state === "skipped") : [];
-  $: summary = snapshot ? idleSummary(snapshot.books, bookCount) : "";
+  // What has been read in all is each book's recorded run (#528): once a run
+  // has finished in this session the status lists only that run's books, and
+  // a line counted from it said "1 of 66 books proofread" after one book was
+  // read alone. Until the record has been read, the status stands in.
+  $: record = $proofreadingRecord;
+  $: hasReport = record ? record.booksRead > 0
+    : snapshot ? snapshot.books.some((b) => b.state === "done" || b.state === "skipped") : false;
+  $: summary = snapshot ? idleSummary(snapshot.books, bookCount, record) : "";
   $: runningBook = snapshot?.books.find((b) => b.state === "running") ?? null;
 
   /** One line while idle: how many books have been read, what was found, how
-   *  many could not be read, and when the latest finished. */
-  function idleSummary(books: ProofreadingBook[], total: number): string {
-    const done = books.filter((b) => b.state === "done" || b.state === "skipped");
+   *  many the last run could not read, and when the latest finished. */
+  function idleSummary(books: ProofreadingBook[], total: number, record: ProofreadingReport | null): string {
+    const done: { findings?: number; completedAt?: string | null }[] = record
+      ? record.books.filter((b) => b.state === "done")
+      : books.filter((b) => b.state === "done" || b.state === "skipped");
     const failed = books.filter((b) => b.state === "failed").length;
-    const latest = books.map((b) => b.completedAt).filter((at): at is string => Boolean(at)).sort().pop();
+    const latest = done.map((b) => b.completedAt).filter((at): at is string => Boolean(at)).sort().pop();
     if (!latest && done.length === 0 && failed === 0) return "never run";
     const findings = done.reduce((sum, b) => sum + (b.findings || 0), 0);
-    const count = total || books.length;
+    const count = total || record?.totalBooks || books.length;
     const parts = [`${done.length} of ${count} ${count === 1 ? "book" : "books"} proofread`,
       `${findings.toLocaleString()} ${findings === 1 ? "finding" : "findings"}`];
     if (failed) parts.push(`${failed} not read`);
@@ -110,7 +120,7 @@
           <UiIcon name={snapshot?.paused ? "play" : "pause"} />{snapshot?.paused ? "Resume" : "Pause after this book"}</button>
         <button class="ui-btn danger" on:click={() => act(cancelProofreading)} disabled={busy || snapshot?.state === "cancelling"}><UiIcon name="close" />Cancel</button>
       {:else}
-        {#if read.length}
+        {#if hasReport}
           <button class="ui-btn quiet view-report" aria-haspopup="dialog"
             use:tooltip={"See what the proofreading run found, book by book"}
             on:click={() => (reportOpen = true)}>
@@ -130,7 +140,7 @@
     <ProofreadingStartDialog {checkRunning} onStart={start} onClose={() => (startOpen = false)} />
   {/if}
   {#if reportOpen}
-    <ProofreadingReportDialog {projectName} onClose={() => (reportOpen = false)} />
+    <ProofreadingReportDialog {projectName} {onNavigate} onClose={() => (reportOpen = false)} />
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if snapshot?.error && !active}

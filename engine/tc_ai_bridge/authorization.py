@@ -216,6 +216,8 @@ _WRITE = (
     # #80: a sync pass writes pulled rows; settling a conflict is a decision.
     "hub.syncNow", "hub.resolveConflict",
     "verse.decide", "verse.edit", "check.saveSelection", "check.clearSelection",
+    # #528: rejecting a proofreading finding, or restoring it, is a reviewer's decision.
+    "proofreading.decide",
     # #507: the text of a heading, a psalm title before verse 1, an introduction line.
     "heading.edit", "book.introduction.edit",
     "alignment.crossVerse.link", "alignment.crossVerse.unlink", "alignment.null.set", "alignment.null.clear",

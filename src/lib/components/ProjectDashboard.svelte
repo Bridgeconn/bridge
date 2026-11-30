@@ -5,9 +5,14 @@
   import CollectionQaPanel from "./CollectionQaPanel.svelte";
   import ProofreadingPanel from "./ProofreadingPanel.svelte";
   import CollectionCheckDialog from "./CollectionCheckDialog.svelte";
+  import ProofreadingStartDialog from "./ProofreadingStartDialog.svelte";
+  import BookProofreadingReport from "./BookProofreadingReport.svelte";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { collectionQa } from "../collectionQa";
+  import {
+    proofreading, proofreadingRecord, proofreadingRunDetails, proofreadingRunning, startProofreading,
+  } from "../proofreading";
   import { checkingProgress } from "../stores";
   import { onDestroy } from "svelte";
   import { formatDuration } from "../collectionQa";
@@ -22,6 +27,17 @@
   // runs. Then Assign and Open. The report card shows that job's progress
   // (not the top strip), the build spinner, or the report. Every control is
   // a shared .ui-* class from index.css, the same shapes as Project Home.
+  //
+  // #528: the second icon is the book's proofreading state, built the same
+  // way. Proofread on a book with no proofreading report opens the header's
+  // Proofread dialog for that one book; View proofreading report once it has
+  // one, which shows that book's findings in the report card in place of the
+  // QA report; a spinner while it is being read. The card's Proofread again
+  // asks first, with the cost, because a reading is paid for. During a run of
+  // several books, however it was started, the rows say where each book is:
+  // the one being read spins, the ones waiting show a still ring, and one
+  // that is finished has its report icon at once, to be opened while the run
+  // goes on. Only starting another reading waits for the run.
 
   export let projectName: string;
   export let subtitle = "";
@@ -54,7 +70,15 @@
    *  the card shows elapsed time against it. An estimate, labelled as one. */
   export let reportEstimateSeconds = 0;
   export let onLoadReport: () => void = () => {};
+  /** The report card's close icon: the shown QA report is put away (the copy
+   *  kept for the session stays), so the card is back to its first state. */
+  export let onCloseReport: () => void = () => {};
   export let onNavigateToFinding: (chapter: string, verse: string) => void = () => {};
+  /** #528: a row of a proofreading report (the header's dialog or the one-book
+   *  report in the card) opens its verse in the editor, on the Review panel's
+   *  Proofreading tab. The book is named: the dialog lists every book. The
+   *  words the finding quotes go with it, to be shown in the text. */
+  export let onNavigateToProofreading: (book: string, chapter: string, verse: string, text: string) => void = () => {};
   /** The row's Run QA: the whole book as one check job, then its report.
    *  Disabled while any job (chapter, book or collection) runs or a book is
    *  being opened. `qaRunningPath` is the book whose job this dashboard
@@ -72,6 +96,7 @@
   function startBookQa(): void {
     const path = qaDialogPath;
     qaDialogPath = "";
+    closeProofreading();
     onRunBookQa(path);
   }
   $: qaDialogBook = qaDialogPath ? books.find((book) => book.path === qaDialogPath) : undefined;
@@ -88,6 +113,76 @@
   /** The whole-project QA report (the report screen): lives in the header
    *  row beside the project's facts, not in the top bar. */
   export let onGenerateReport: () => void = () => {};
+
+  // #528: one book's proofreading, from its row. Which books have a report
+  // comes from each book's recorded run (proofreadingRecord), which the
+  // Proofreading bar's first read brings and every stopped run renews: a
+  // run's own snapshot lists only the books of that run.
+  /** The book (id, lower case) whose proofreading report the card shows; "" for the QA report. */
+  let proofViewId = "";
+  /** The book this dashboard started a reading of, from the click until the run stops. */
+  let proofStartedId = "";
+  let proofStarting = false;
+  let proofDialog: { bookId: string; bookName: string; again: boolean } | null = null;
+  let proofError = "";
+  $: proofByBook = new Map(($proofreadingRecord?.books ?? []).map((book) => [book.bookId.toLowerCase(), book]));
+  $: proofActive = $proofreadingRunning;
+  /** Nothing new may start: a check, a book being opened, or a proofreading run. */
+  $: busy = qaBusy || proofActive;
+  $: proofReadingId = proofActive ? ($proofreading?.books.find((book) => book.state === "running")?.bookId ?? "").toLowerCase() : "";
+  /** Where each book of the run in progress is: pending, running, done, skipped or failed. */
+  $: proofRunStates = new Map(proofActive ? ($proofreading?.books ?? []).map((book) => [book.bookId.toLowerCase(), book.state]) : []);
+  $: if (!proofActive && !proofStarting && proofStartedId) proofStartedId = "";
+  $: proofBook = proofViewId ? books.find((book) => (book.bookId ?? "").toLowerCase() === proofViewId) : undefined;
+  // The shown book's recorded run, when it has one and is not being read just
+  // now: what the card's head offers (about, workbook, export) is about it.
+  $: proofRecord = proofViewId && !(proofActive && (proofViewId === proofReadingId || proofViewId === proofStartedId))
+    ? [proofByBook.get(proofViewId)].find((book) => book?.state === "done") : undefined;
+  /** The report in the card: its export and its workbook are called from the card's head. */
+  let proofCard: BookProofreadingReport | undefined;
+  let proofWorkbook = "";
+  // A book being opened or a check job of this dashboard keeps the card: both
+  // carry a Cancel or a wait that must stay in sight.
+  $: proofShown = Boolean(proofBook) && !openingPath && !jobRunning;
+
+  function askProofread(book: BookProgressEntry | undefined, again: boolean): void {
+    if (!book?.bookId) return;
+    proofError = "";
+    proofDialog = { bookId: book.bookId, bookName: bookLabel(book), again };
+  }
+  function startBookProofread(bookIds: string[] | null, force: boolean): void {
+    const asked = proofDialog;
+    proofDialog = null;
+    if (!asked) return;
+    proofViewId = asked.bookId.toLowerCase();
+    proofStartedId = proofViewId;
+    proofStarting = true;
+    proofError = "";
+    void startProofreading(bookIds, force)
+      .catch((e) => { proofError = e instanceof Error ? e.message : String(e); })
+      .finally(() => { proofStarting = false; });
+  }
+  function viewProofreading(book: BookProgressEntry): void {
+    proofError = "";
+    proofViewId = (book.bookId ?? "").toLowerCase();
+  }
+  function closeProofreading(): void {
+    proofViewId = "";
+    proofError = "";
+    proofWorkbook = "";
+  }
+  /** The row's View QA report: the card goes back to the QA report. */
+  function previewBook(path: string): void {
+    closeProofreading();
+    onPreviewBook(path);
+  }
+  /** The card's close icon, on either report: the card is as it was before
+   *  any book was picked. Both reports go, so closing one never uncovers the
+   *  other; each is one click on its row away. */
+  function closeReport(): void {
+    closeProofreading();
+    onCloseReport();
+  }
 
   let bookSearch = "";
   let myWorkOnly = false;
@@ -365,7 +460,7 @@
     {#if hasBooks}
       <div class="qa-bar"><CollectionQaPanel bookCount={books.length} checkRunning={qaBusy} /></div>
       <!-- #505: the proofreading run, its own bar straight under Collection QA. -->
-      <div class="qa-bar"><ProofreadingPanel {projectName} bookCount={books.length} checkRunning={qaBusy} /></div>
+      <div class="qa-bar"><ProofreadingPanel {projectName} bookCount={books.length} checkRunning={qaBusy} onNavigate={onNavigateToProofreading} /></div>
     {/if}
   </header>
 
@@ -402,8 +497,13 @@
         {:else}
           <section class="books">
             {#each filteredBooks as book (book.path)}
-              {@const previewed = (!openingPath && (book.bookId ?? "").toLowerCase() === previewedId) || (jobRunning && qaRunningPath === book.path) || openingPath === book.path}
-              {@const qa = qaByBook.get((book.bookId ?? "").toLowerCase())}
+              {@const bookKey = (book.bookId ?? "").toLowerCase()}
+              {@const previewed = proofShown ? bookKey === proofViewId : (!openingPath && bookKey === previewedId) || (jobRunning && qaRunningPath === book.path) || openingPath === book.path}
+              {@const qa = qaByBook.get(bookKey)}
+              {@const runState = proofRunStates.get(bookKey)}
+              {@const proofSpin = proofActive && bookKey !== "" && (runState === "running" || (bookKey === proofStartedId && (runState === undefined || runState === "pending")))}
+              {@const proofDone = proofByBook.get(bookKey)?.state === "done" || runState === "done" || runState === "skipped"}
+              {@const proofQueued = !proofSpin && !proofDone && runState === "pending"}
               {@const open = expandedProgress.has(book.path)}
               {@const running = (jobRunning && qaRunningPath === book.path) || openingPath === book.path}
               <div class:missing={book.missing} class:previewed class="book-row" aria-current={previewed ? "true" : undefined}>
@@ -454,10 +554,24 @@
                     <span class="ui-icon-btn running" role="status" aria-label={`${openingPath === book.path ? "Opening" : "Checking"} ${bookLabel(book)}`} use:tooltip={`${openingPath === book.path ? "Opening" : "Checking"} ${bookLabel(book)}…`}><span class="spin small" aria-hidden="true"></span></span>
                   {:else if !book.missing && checked(book)}
                     <button class="ui-icon-btn primary" aria-label="View QA report" use:tooltip={`View the QA report of ${bookLabel(book)}`}
-                      disabled={qaBusy} on:click={() => onPreviewBook(book.path)}><UiIcon name="viewReport" /></button>
+                      disabled={qaBusy} on:click={() => previewBook(book.path)}><UiIcon name="viewReport" /></button>
                   {:else if !book.missing}
                     <button class="ui-icon-btn success" aria-label="Run QA" use:tooltip={qaBusy ? "A check is already running" : `Run QA on ${bookLabel(book)}: every chapter, with the Collection QA checks, then show its report`}
                       disabled={qaBusy} on:click={() => askRunBookQa(book.path)}><UiIcon name="runQa" /></button>
+                  {/if}
+                  {#if proofSpin}
+                    <span class="ui-icon-btn running" role="status" aria-label={`Proofreading ${bookLabel(book)}`} use:tooltip={`Proofreading ${bookLabel(book)}…`}><span class="spin small" aria-hidden="true"></span></span>
+                  {:else if proofQueued}
+                    <span class="ui-icon-btn running" role="status" aria-label={`Waiting to be proofread: ${bookLabel(book)}`} use:tooltip={`${bookLabel(book)} is waiting its turn in the proofreading run`}><span class="spin small still" aria-hidden="true"></span></span>
+                  {:else if !book.missing && proofDone}
+                    <!-- A report is there to be read while a run goes on with
+                         other books: only a book being opened, a check job of
+                         this dashboard or a report being built keep the card. -->
+                    <button class="ui-icon-btn primary" aria-label="View proofreading report" use:tooltip={`View the proofreading report of ${bookLabel(book)}`}
+                      disabled={Boolean(openingPath) || jobRunning || reportLoading} on:click={() => viewProofreading(book)}><UiIcon name="proofreadReport" /></button>
+                  {:else if !book.missing}
+                    <button class="ui-icon-btn success" aria-label="Proofread" use:tooltip={busy ? "A check or a proofreading run is already running" : `Proofread ${bookLabel(book)}: the AI reads it against the reference Bible, then its report is shown`}
+                      disabled={busy} on:click={() => askProofread(book, false)}><UiIcon name="proofread" /></button>
                   {/if}
                   {#if canAssign && !book.missing}
                     <button class="ui-icon-btn assign" aria-label="Assign…" use:tooltip={`Assign ${bookLabel(book)}`} on:click={() => onAssign(book.path)}><UiIcon name="assign" /></button>
@@ -474,8 +588,39 @@
       </div>
     </aside>
 
-    <main class="report-card ui-card" aria-label="QA report">
+    <main class="report-card ui-card" aria-label={proofShown ? "Proofreading report" : "QA report"}>
       <div class="card-head">
+        {#if proofShown && proofBook}
+          <div class="report-title">
+            <h2>Proofreading report</h2>
+            <span class="title-dot" aria-hidden="true">•</span>
+            <span class="report-book" title={bookLabel(proofBook)}>
+              {bookLabel(proofBook)}{#if proofBook.bookName} <span class="book-code">{proofBook.bookId?.toUpperCase()}</span>{/if}
+            </span>
+          </div>
+          <div class="report-actions">
+            {#if proofRecord}
+              <button type="button" class="ui-icon-btn about" aria-label="About this reading"
+                use:tooltip={proofreadingRunDetails(proofRecord)}><UiIcon name="info" /></button>
+              {#if proofWorkbook}
+                <button type="button" class="ui-icon-btn primary" aria-label="Open workbook"
+                  use:tooltip={"Open the workbook the proofreading toolkit wrote for this book"}
+                  on:click={() => void proofCard?.openWorkbook()}><UiIcon name="workbook" /></button>
+              {/if}
+              <button type="button" class="ui-icon-btn primary" aria-label="Export this book"
+                use:tooltip={"Save this book's findings as a CSV file"}
+                on:click={() => void proofCard?.exportBook()}><UiIcon name="export" /></button>
+            {/if}
+            {#if proofByBook.get(proofViewId)?.state === "done"}
+              <button type="button" class="ui-icon-btn success" aria-label="Proofread again" disabled={busy}
+                use:tooltip={busy ? "A check or a proofreading run is already running" : `Proofread ${bookLabel(proofBook)} again. It asks first: a reading uses AI tokens`}
+                on:click={() => askProofread(proofBook, true)}><UiIcon name="proofread" /></button>
+            {/if}
+            <button type="button" class="ui-icon-btn" aria-label="Close the proofreading report"
+              use:tooltip={"Close this report"}
+              on:click={closeReport}><UiIcon name="close" /></button>
+          </div>
+        {:else}
         <div class="report-title">
           <h2>QA Report</h2>
           {#if report && !job && !openingPath}
@@ -497,10 +642,14 @@
               <button type="button" class="ui-icon-btn rebuild" aria-label="Rebuild" disabled={reportLoading}
                 use:tooltip={"Rebuild this report from the findings on disk, without running checks"}
                 on:click={onLoadReport}><UiIcon name="rebuild" /></button>
+              <button type="button" class="ui-icon-btn" aria-label="Close the QA report" disabled={reportLoading}
+                use:tooltip={"Close this report"}
+                on:click={closeReport}><UiIcon name="close" /></button>
             </div>
         {/if}
+        {/if}
       </div>
-      <div class="card-body">
+      <div class="card-body" class:proofread={proofShown}>
       {#if openingPath}
         <div class="report-state job" aria-live="polite">
           <div class="job-head">
@@ -527,6 +676,12 @@
           <button type="button" class="ui-btn danger" on:click={onCancelQa} disabled={job.state === "cancelling" || job.state === "finalizing"}>
             <UiIcon name="close" />{job.state === "cancelling" ? "Cancelling…" : "Cancel"}</button>
         </div>
+      {:else if proofShown && proofBook}
+        {#key proofViewId}
+          <BookProofreadingReport bind:this={proofCard} bind:workbook={proofWorkbook} bookId={proofViewId}
+            bookName={bookLabel(proofBook)} {projectName} error={proofError}
+            disabled={busy} onProofread={() => askProofread(proofBook, false)} onNavigate={onNavigateToProofreading} />
+        {/key}
       {:else if job && jobEnded}
         <div class="report-state">
           <p class="state-title danger">{job.error || (job.state === "cancelled" ? "Checking was cancelled." : "Checking failed.")}</p>
@@ -732,6 +887,8 @@
           <ul class="legend" aria-label="What the book icons do">
             <li><span class="legend-icon success"><UiIcon name="runQa" /></span><span><strong>Run QA</strong> checks the book, then builds its report.</span></li>
             <li><span class="legend-icon accent"><UiIcon name="viewReport" /></span><span><strong>View QA report</strong> shows a checked book's report.</span></li>
+            <li><span class="legend-icon success"><UiIcon name="proofread" /></span><span><strong>Proofread</strong> has the AI read the book against the reference Bible.</span></li>
+            <li><span class="legend-icon accent"><UiIcon name="proofreadReport" /></span><span><strong>View proofreading report</strong> shows what that reading found.</span></li>
             {#if canAssign}<li><span class="legend-icon assign"><UiIcon name="assign" /></span><span><strong>Assign</strong> gives the book to a team member.</span></li>{/if}
             <li><span class="legend-icon accent"><UiIcon name="open" /></span><span><strong>Open</strong> reads and edits the book.</span></li>
           </ul>
@@ -742,6 +899,11 @@
     </main>
   </div>
 </div>
+
+{#if proofDialog && !proofActive}
+  <ProofreadingStartDialog bookId={proofDialog.bookId} bookName={proofDialog.bookName} again={proofDialog.again}
+    checkRunning={qaBusy} onStart={startBookProofread} onClose={() => (proofDialog = null)} />
+{/if}
 
 {#if qaDialogPath}
   <CollectionCheckDialog bookName={qaDialogBook?.bookName || qaDialogBook?.bookId?.toUpperCase() || openBookName || "this book"}
@@ -772,6 +934,10 @@
   .count { display: grid; place-items: center; min-width: 24px; height: 22px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 7px; color: var(--text-2); background: var(--surface); font-size: var(--fs-3xs); font-weight: 600; white-space: nowrap; }
   h2 .ui-chip { font-size: var(--fs-2xs); }
   .card-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 12px 14px 16px; }
+  /* #528: a proofreading report fills the card and scrolls its own table,
+     so the card body is a column that does not scroll. (Not named "fill":
+     that is the progress meter's bar, and its colour came with the name.) */
+  .card-body.proofread { display: flex; flex-direction: column; overflow: hidden; }
   .empty { background: var(--surface-2); color: var(--text-2); border-radius: 8px; padding: 14px; font-size: var(--fs-xs); margin: 0; }
   .error-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--danger-bg); color: var(--danger); border-radius: 8px; padding: 12px 14px; font-size: var(--fs-xs); }
 
@@ -810,6 +976,8 @@
   .book-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
   .ui-icon-btn.running { cursor: default; }
   .spin.small { width: 16px; height: 16px; border-width: 2px; }
+  /* Waiting its turn in a run: the ring, still and grey. */
+  .spin.small.still { animation: none; border-color: var(--border-strong); opacity: .7; }
   .meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; margin-top: 4px; }
   .meter { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .meter-label { color: var(--text-2); font-size: var(--fs-3xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -828,6 +996,7 @@
   .built-at { color: var(--text-3); font-size: var(--fs-3xs); white-space: nowrap; }
   .report-actions { display: flex; align-items: center; gap: 4px; }
   .ui-icon-btn.rebuild { color: var(--accent); }
+  .ui-icon-btn.about { cursor: help; }
   .report-state.job { max-width: 640px; width: 100%; }
   .job-head { display: flex; align-items: center; gap: 12px; }
   .job-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -947,7 +1116,7 @@
        report card and its content drew outside the card. */
     .panels { flex: none; grid-template-columns: minmax(0, 1fr); }
     .books-card, .report-card { overflow: visible; }
-    .card-body { overflow: visible; }
+    .card-body, .card-body.proofread { overflow: visible; }
     .books-card .card-body { max-height: 50vh; overflow-y: auto; }
     .queue-head { position: static; }
   }

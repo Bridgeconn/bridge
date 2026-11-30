@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { AI_WAITS, PROOFREADING_HOLD, waitWords } from "../holdWords";
+  import { proofreadingHoldsOpenBook, proofreadingRunning } from "../proofreading";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { savedBookWorkspace, rememberScroll, flushWorkspace } from "../projectWorkspace";
@@ -384,12 +386,18 @@
 
   function buildVerseMenuActions(verse: string, hasSelection = false,
     word: { word: string; start: number; end: number } | null = null) {
-    const busyTitle = "Wait for background checking, editing or a running AI review to finish";
+    const busyTitle = $proofreadingHoldsOpenBook ? PROOFREADING_HOLD
+      : "Wait for background checking, editing or a running AI review to finish";
     const alreadyEditingThis = $editingChapter === $currentChapter && $editingVerse === verse;
     const editBlocked = $checkingProgress.running || Boolean($editingChapter) || $editSaving || Boolean($recheckingKey);
     const editDisabled = editBlocked || alreadyEditingThis;
-    const verseAiDisabled = editBlocked || $aiJobActive;
-    const scopeAiDisabled = $checkingProgress.running || $aiJobActive;
+    // #528: an AI review waits for a proofreading run even in a book the run
+    // is not holding (ReviewPanel's startAIReview and the engine both refuse
+    // it). The menu offered it there and the click did nothing.
+    const aiWaits = $proofreadingRunning;
+    const verseAiDisabled = editBlocked || $aiJobActive || aiWaits;
+    const scopeAiDisabled = $checkingProgress.running || $aiJobActive || aiWaits;
+    const aiBusyTitle = aiWaits && !$proofreadingHoldsOpenBook ? AI_WAITS : busyTitle;
     const words = wordActions(word, hasSelection);
     return [
       ...words,
@@ -403,19 +411,19 @@
             id: "ai-review:verse",
             label: "Verse",
             disabled: verseAiDisabled,
-            title: verseAiDisabled ? busyTitle : "Run an evidence-grounded AI review for this verse",
+            title: verseAiDisabled ? aiBusyTitle : "Run an evidence-grounded AI review for this verse",
           },
           {
             id: "ai-review:chapter",
             label: "Chapter",
             disabled: scopeAiDisabled,
-            title: scopeAiDisabled ? busyTitle : "Run an evidence-grounded AI review across every verse in this chapter",
+            title: scopeAiDisabled ? aiBusyTitle : "Run an evidence-grounded AI review across every verse in this chapter",
           },
           {
             id: "ai-review:book",
             label: "Book",
             disabled: scopeAiDisabled,
-            title: scopeAiDisabled ? busyTitle : "Run an evidence-grounded AI review across every verse in this book",
+            title: scopeAiDisabled ? aiBusyTitle : "Run an evidence-grounded AI review across every verse in this book",
           },
         ],
       },
@@ -438,7 +446,7 @@
         disabled: editDisabled,
         title: alreadyEditingThis
           ? "This verse is already being edited."
-          : editBlocked ? "Wait for background checking to finish before editing" : "Edit this verse",
+          : editBlocked ? `${$waitWords} before editing` : "Edit this verse",
       },
       {
         id: "change-history",
@@ -1428,7 +1436,7 @@
             class="ui-icon-btn row-btn edit-pencil"
             disabled={$checkingProgress.running || $editSaving || Boolean($recheckingKey)}
             use:tooltip={$checkingProgress.running || $editSaving || $recheckingKey
-              ? "Wait for background checking to finish before editing"
+              ? `${$waitWords} before editing`
               : "Edit verse"}
             aria-label={`Edit verse ${v}`}
             on:click|stopPropagation={() => beginEditFromList(v)}
@@ -1439,7 +1447,7 @@
             class="ui-icon-btn row-btn alignment-state {alignmentStatus}"
             disabled={$checkingProgress.running || $editSaving || Boolean($recheckingKey)}
             use:tooltip={$checkingProgress.running || $editSaving || $recheckingKey
-              ? "Wait for background checking to finish before aligning"
+              ? `${$waitWords} before aligning`
               : `Alignment: ${alignmentStatusLabel(alignmentStatus)}. Click to open Align Words`}
             aria-label={`Alignment ${alignmentStatusLabel(alignmentStatus)} for verse ${v}. Open Align Words.`}
             on:click|stopPropagation={() => openAlignmentFromList(v)}

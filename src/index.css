@@ -224,6 +224,16 @@ mark.m-tn.m-tw { border-bottom-color: var(--tn); box-shadow: inset 0 -1px 0 var(
 /* #402: the mark a click (a panel row, a card, F8) landed on, lit once so the
    eye finds it in a long verse; the ring (VerseList's panel-ring) stays. The
    class is added by findingFocus.ts outside any component's scope. */
+/* #528: the words a proofreading finding quotes, lit in the reader from
+   outside (proofreadingReveal.ts, the CSS Custom Highlight API): no element
+   is added to the verse, so the marks above keep their own offsets. Plain
+   colours: a highlight pseudo-element does not reliably read variables. */
+::highlight(proofread-focus) { background-color: rgba(250, 204, 21, .45); color: inherit; }
+/* #528: Accept puts a finding's proposal into the verse editor and selects it
+   (proofreadingAccept.ts). That selection is green, so the words that were
+   put in are told from the rest; a textarea cannot colour part of its text
+   any other way. */
+textarea[data-proofread-proposal]::selection, input[data-proofread-proposal]::selection { background-color: #bbf7d0; color: #14532d; }
 mark.reveal-flash { animation: reveal-flash 1.2s ease-out; }
 @keyframes reveal-flash {
   0%, 35% { background: var(--accent-bg); box-shadow: 0 0 0 4px var(--accent-bg); }
@@ -279,6 +289,10 @@ mark.reveal-flash { animation: reveal-flash 1.2s ease-out; }
 .ui-btn.primary:hover:not(:disabled) { color: #fff; filter: brightness(.94); }
 .ui-btn.danger { color: var(--danger); }
 .ui-btn.danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+/* The same shape in green, for a button that takes something in (#528:
+   Accept on a proofreading finding, beside a .danger Reject). */
+.ui-btn.success { color: var(--success); }
+.ui-btn.success:hover:not(:disabled) { border-color: var(--success); background: var(--success-bg); color: var(--success); }
 .ui-btn.quiet { border-color: transparent; background: transparent; color: var(--text-2); }
 .ui-btn.quiet:hover:not(:disabled) { background: var(--accent-bg); color: var(--accent); }
 .ui-btn.small { min-height: 28px; padding: 3px 9px; font-size: var(--fs-3xs); }

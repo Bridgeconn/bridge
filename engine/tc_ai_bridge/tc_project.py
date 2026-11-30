@@ -3357,6 +3357,51 @@ class TranslationCoreProject:
         ) if str(p.get('basis') or '') == basis]
         return _proofreading_rows_in_order(payloads)
 
+    # -- proofreading decisions (workbench v14, #528) --------------------------
+    #
+    # A reviewer's Reject on one proofreading finding, and its Restore. One
+    # row per finding, keyed by the finding's id, which is the same for the
+    # same finding on the same words in every run, so a rejected finding stays
+    # rejected when the book is read again. Human-owned: a run rewrites
+    # `proofreading_results` and never touches this table. Device-local for
+    # now (Joel, 2026-11-30). A changed decision is a new revision of the row
+    # and a change_log event. Nothing here writes Scripture, and a rejected
+    # finding is still a row in the report: this only says a person set it
+    # aside.
+
+    def set_proofreading_decision(self, finding_id: str, decision: str, *,
+                                  finding: dict[str, Any] | None = None) -> dict[str, Any]:
+        key = str(finding_id or '').strip()
+        if not key:
+            raise ProjectError('findingId is required.')
+        if decision not in PROOFREADING_DECISIONS:
+            raise ProjectError(f"decision must be one of: {', '.join(PROOFREADING_DECISIONS)}.")
+        identity = self.workbench_identity
+        payload = {
+            'schemaVersion': 1, 'findingId': key, 'decision': decision,
+            'decidedAt': self._timestamp()[0], 'decidedBy': identity.actor_id,
+            # What the finding said when it was decided: the row itself is
+            # rewritten by the next run and may then be gone.
+            'finding': {name: str((finding or {}).get(name) or '') for name in (
+                'chapter', 'verse', 'issueType', 'severity', 'original', 'suggested')},
+        }
+        self.workbench._write(
+            'proofreading_decisions',
+            natural_row_id(identity.project_id, self.book_id, 'proofreading_decisions', key),
+            project_id=identity.project_id, book_id=self.book_id, payload=payload,
+            actor_id=identity.actor_id, device_id=identity.device_id, expected_revision=None,
+            extra_columns={'finding_id': key, 'decision': decision},
+        )
+        return payload
+
+    def rejected_proofreading_findings(self) -> list[str]:
+        """The ids of this book's findings a reviewer has rejected and not restored."""
+        return sorted({
+            str(payload.get('findingId')) for payload in self.workbench.payloads(
+                'proofreading_decisions', project_id=self.workbench_identity.project_id, book_id=self.book_id)
+            if payload.get('decision') == 'rejected' and payload.get('findingId')
+        })
+
     # -- indic-qa editor stores (workbench v6) --------------------------------
     #
     # Three Bridge-private stores for the reviewer features brought over from
@@ -4349,6 +4394,12 @@ def peek_review_decisions(project_root: str | Path) -> list[dict[str, Any]]:
     return out
 
 
+# #528: what a reviewer can say of a proofreading finding. "restored" takes a
+# rejection back; it is kept as a decision rather than a deleted row, so the
+# history says the finding was once set aside.
+PROOFREADING_DECISIONS: tuple[str, ...] = ('rejected', 'restored')
+
+
 def _proofreading_rows_in_order(payloads: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The rows of `proofreading_results` payloads: the introduction first,
     then the chapters by number; each chapter's rows are stored in order."""
@@ -4385,6 +4436,24 @@ def peek_proofreading_results(project_root: str | Path, basis: str = 'ai') -> li
         if isinstance(payload, dict):
             payloads.append(payload)
     return _proofreading_rows_in_order(payloads)
+
+
+def peek_rejected_proofreading_findings(project_root: str | Path) -> list[str]:
+    """The ids of a book's rejected proofreading findings (#528), read-only
+    from its workbench database like `peek_proofreading_results`: the report
+    marks them for every book of a collection without opening one. [] for a
+    book with no workbench, or one a build before v14 last opened."""
+    conn = _peek_workbench(project_root)
+    if conn is None:
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT finding_id FROM proofreading_decisions WHERE decision = 'rejected'").fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+    return sorted({str(row['finding_id']) for row in rows if row['finding_id']})
 
 
 def peek_progress_totals(project_root: str | Path) -> dict[str, Any] | None:

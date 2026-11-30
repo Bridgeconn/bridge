@@ -149,7 +149,7 @@ describe("ReviewPanel Language QA tab", () => {
   it("the tab is always present, and a request for it (the status bar button, a verse's open-issue pill) selects it", async () => {
     render(ReviewPanel);
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.trim().replace(/\s*\d+$/, "")))
-      .toEqual(["Greek Room", "Core check", "Language QA", "AI review"]);
+      .toEqual(["Greek Room", "Core check", "Language QA", "AI review", "Proofreading"]);
     setSidePanel("review", { open: false });
     showLanguageQaTab();
     await waitFor(() => expect(screen.getByRole("tab", { name: /Language QA/ }).getAttribute("aria-selected")).toBe("true"));
@@ -234,11 +234,11 @@ describe("ReviewPanel folding (#236)", () => {
     languageQaChannel.set({ projectPath: "", status: null, error: "" });
   });
 
-  it("keeps the four tabs to one line each, the helps tab as Core check with its tooltip", async () => {
+  it("keeps the tabs to one line each, the helps tab as Core check with its tooltip", async () => {
     render(ReviewPanel);
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent?.trim().replace(/\s*\d+$/, ""))).toEqual(
-      ["Greek Room", "Core check", "Language QA", "AI review"]);
+      ["Greek Room", "Core check", "Language QA", "AI review", "Proofreading"]);
     expect(screen.getByRole("tab", { name: /Core check/ }).getAttribute("title")).toBe("Translation Notes, Words alignment");
     // #379 item 6: the reference and the open count are in the shared bar,
     // so Review shows one line like the other panels; nothing sits between

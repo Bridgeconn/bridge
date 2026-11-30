@@ -1942,3 +1942,282 @@ single-book project from the dashboard (the bar follows Collection QA's gate).
 
 **Revisit when:** the maintainer is back; when Benz has seen it run on a real book;
 and before a proofreading finding is allowed to change anything.
+
+## 2026-11-30 — Accept on a proofreading finding opens the verse editor with the proposal in place (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team. He said on 2026-11-30 that he had been
+given the authority to take the decisions on this work. Who gave it, and in
+what words, is not recorded here; the maintainer should look at this entry as
+he does the three taken in his absence (#507, #517, #505).
+
+**What was asked.** Testers of 0.27.0 wanted to act on a proofreading finding
+from the Review panel's Proofreading tab: Accept, to take the proposal into the
+verse, and Ignore, to put a finding aside in a list of rejected ones.
+
+**Decision.** Accept, in this form and no wider. On a finding that has a
+proposal and is in a verse's own words, Accept opens that verse in the verse
+editor the reader already has, with the proposal put in place of the words the
+finding quotes and selected (drawn green), so the reviewer sees exactly what
+changed. The reviewer changes it further if they wish and saves, or cancels.
+The save is the editor's: `verse.edit` with the text the edit started from,
+journalled, refused if the verse changed meanwhile, re-checked afterwards.
+
+**Why this form.** It was Joel's proposal, and it is the smallest thing that
+does what was asked. It adds no writer and no route around the editor: the
+#505 entry ruled out "any write to Scripture" by the proofreading run, and that
+still holds, since the run writes nothing and neither does the tab. What
+reaches Scripture is a reviewer's own save of text they have in front of them.
+It is the shape of Greek Room's "Accept and edit", with one difference kept on
+purpose: Greek Room's fix can be applied in one click; this one always stops in
+the open editor.
+
+**How a taken proposal is known.** It is not recorded. Whether a proposal
+stands in the verse is read from the verse's text each time (the quoted words
+gone and the proposal's there: "Applied"; the quoted words gone otherwise:
+"Verse changed"). Nothing is stored, so nothing can disagree with the text, and
+there is no schema change.
+
+**Rules out:**
+- A write without the reviewer's save in the editor: no one-click apply, no
+  automatic apply, no applying more than one finding at a time.
+- Guessing where the words are. If they stand more than once in the verse, or
+  not as stored (a marker among them), the verse is opened unchanged and the
+  reviewer is told to make the change by hand.
+- Findings outside a verse's own words: a heading's, a footnote's, a
+  cross-reference's and the introduction's get no Accept.
+- Turning a finding into a `QaFinding`, giving it a stored status or a
+  decision, counting it in the panel's open count or in any report or progress
+  figure, and sending anything to Paratext.
+- Accept in a Review panel moved to its own window: the editor is not there.
+
+**Costs, known when this was taken:**
+- **The findings are still unvalidated** (#505): one short book judged by eye.
+  Accept makes it one click easier to take an unproven proposal into Scripture.
+  The stop in the editor is the safeguard, and it is only as good as the
+  reviewer's reading.
+- "Applied" is an inference from the text, not a record. A verse that already
+  held the proposal's words for another reason reads as applied; a proposal
+  taken and then reworded reads as "Verse changed". Nobody can later ask who
+  accepted which finding, beyond what the verse's own change history shows.
+- A proposal is placed in the stored text, which carries USFM markers. Quoted
+  words that cross a marker cannot be placed and fall back to a hand edit.
+- The proposal's words are told apart only while they are selected: a textarea
+  cannot colour part of its text, so the green goes with the first click in it.
+
+**Not decided here:** Ignore and a kept list of rejected findings. That needs
+a decision store: `proofreading_results` is rewritten by every run and is kept
+on one computer, so a new workbench table and a schema bump (v13 to v14), on
+projects that are now real ones, and with it the questions of whether such
+decisions sync to the hub and what becomes of one when the book is proofread
+again. Also not decided: Accept for headings, footnotes or the introduction;
+any bulk or one-click form; recording acceptances.
+
+**Revisit when:** the maintainer is back; when the findings have been compared
+with the toolkit's own on a real book; and before any of the "not decided"
+items is built.
+
+## 2026-11-30 — Reject on a proofreading finding is kept, on one computer (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team, the same day as the Accept entry above and
+on the same authority. He was asked three things and answered: yes to the
+schema change, on this branch, and "go with one computer now then we plan later
+if needed".
+
+**Decision.** A reviewer can set a proofreading finding aside (Reject) and
+bring it back (Restore), from the Review panel's Proofreading tab. The decision
+is kept in the book's workbench in a new table, `proofreading_decisions`
+(workbench schema v13 to v14), one row per finding, on this computer only.
+
+**What a rejection is.** A reviewer's note that a finding is not wanted. The
+finding is still a row of the report: in the report table and in the export it
+stays, marked "Rejected"; in the Review tab it leaves the lists and the counts
+for a Rejected list at their foot. It is keyed by the finding's id, which was
+made the same across runs for this (`proofreading.finding_id`), so reading the
+book again does not bring a rejected finding back as new. Restore is kept as a
+decision ("restored"), not as a deleted row, and every change is a change_log
+event, so the history says the finding was once set aside.
+
+**Why a table and not something lighter.** The findings table is rewritten by
+every run, so a flag on a row would be lost at the next reading. Browser
+storage would have held it, but a reviewer's decisions are human-owned records
+and those live in the workbench (`docs/TEAM_ARCHITECTURE.md` section 3), where
+they are backed up with the project and can be synced later without being
+moved.
+
+**Why one computer.** Joel's call, to start small. It also matches what a
+rejection is about: the findings themselves are device-local, tied to the text
+as it stood on the computer that read it. Sharing rejections without sharing
+findings would hand another computer decisions about rows it may not have.
+
+**Rules out:**
+- Any write to Scripture, alignment, a check finding or a check's decision.
+- A rejection changing what the next run sends to the AI, or what the run
+  records: the reader is not told what was rejected.
+- Deleting a finding. Reject hides it from the working list and nothing more.
+- Rejecting from the dashboard's report or the report dialog: those show the
+  mark and do not change it. Rejecting a finding of a book that is not the one
+  open: the open book's workbench is the one open for writing.
+- Any other stored decision on a finding: an acceptance, a note, a status.
+
+**Costs, known when this was taken:**
+- **A project opened with this build cannot be opened again with 0.27.0.** The
+  workbench becomes v14, and an older build refuses a database newer than it
+  understands, as designed. The change is additive (one new table, nothing
+  else touched), a backup of the database is written before the upgrade
+  (`backups/pre-workbench-v14-*`), and a test builds a v13 database, upgrades
+  it and compares every earlier row. It is still a one-way step on real
+  projects, and the first since Bridge has had them.
+- The header's counts ("52 findings") are what the reading found, rejected
+  ones included; the Review tab's counts are what is still open. Two numbers
+  for one book, by design, and a possible source of questions.
+- Rejections are lost with the computer, and a teammate does not see them.
+- The export gained a column ("Rejected"), which changes the file's shape for
+  anything that reads it by position.
+
+**Not decided here:** syncing rejections to the hub; a reason or a note with a
+rejection; recording acceptances; rejecting several findings at once;
+telling the reader what was rejected; whether a rejection should lower the
+counts the dashboard and the report show.
+
+**Revisit when:** the maintainer is back; when a second person works on the
+same book's findings; and before rejections are allowed to change anything
+other than what the Review tab lists.
+
+## 2026-12-01 — A proofreading run holds only the books it has still to read (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team, on the authority he reported on
+2026-11-30. It changes one line of the 2026-11-25 entry (#505): "The app is
+read-only while it runs, as during Collection QA." For the maintainer to look
+at with the rest.
+
+**What was asked.** The team, working while a run went on, could not open a
+book or align a verse, for as long as the run lasted; a run of a whole Bible is
+hours. Joel asked that a book the run has finished be open for work at once.
+
+**Decision.** A run holds a book from its start until that book's reading
+ends: the books waiting their turn and the one being read. Every other book of
+the project can be opened, edited and aligned while the run goes on: the ones
+it has finished, and the ones that were never in it.
+
+**Why that line and not another.** It is where the run stops touching a book.
+A run reads each chosen book's text as it stood when the run started, and
+writes that book's findings when its reading ends; after that it neither reads
+nor writes the book again. A book that was not chosen is copied once at the
+start, as imported, for the whole-translation counts, and never again. So work
+on those books cannot disturb the run, and the run cannot disturb the work.
+
+**What still waits for the whole run, on every book:** a check job (a chapter's
+or a book's), Collection QA, an AI review, and another proofreading run. The
+engine refuses each. The first two and the last already were; AI review is
+refused since this decision, because until now the read-only app was what kept
+it away, and a review beside a run would draw on the same provider and the same
+plan allowance. A verse's own re-check after a save, and Greek Room on one
+verse, are not jobs and run as usual.
+
+**What does not change.** A book the run has still to read is held exactly as
+the whole app was: no opening it from another book, no editing, no aligning, no
+Accept or Reject on its findings. The hold is in the frontend, as it has been
+since #505; the engine does not refuse an edit of such a book, and did not
+before. It does refuse `proofreading.decide` for one, since that book's
+findings are about to be rewritten.
+
+**Rules out:**
+- Unlocking a book that is waiting or being read. Its findings would be about
+  a text the reviewer was changing under the run.
+- Starting a check job, Collection QA, an AI review or a second run beside a
+  run, for any book.
+
+**Costs, known when this was taken:**
+- **A finished book's report is about the text the run read.** A verse edited
+  afterwards still has its findings; the Review tab marks a proposal whose
+  words are gone as "Verse changed" or "Applied", and the next reading sees the
+  book has changed and reads it again.
+- Alignment with AI, an AI explanation of a finding and the other AI features
+  that are not an AI review are not refused during a run. They are a person's
+  click on one verse or one job, and they share the provider with the run. Not
+  looked at as a load question.
+- `.bridge/collection.json` is rewritten in every book's folder each time the
+  run finishes a book, with no lock. Editing, aligning and opening a book do
+  not write that file; adding books to the project and relinking Paratext do,
+  and both could be done beside a run before this decision as well. A write
+  that met the run's would lose one of the two updates.
+- The rule is harder to say than "read-only": which books are free depends on
+  where the run has got to. The book list shows it (a spinner, a still ring, a
+  report icon), and the notice on a held book names the two ways out.
+- It was built and tested against a scripted reader: one test holds a run on
+  its second book and edits, re-checks and decides on the first. Nobody has yet
+  worked in a real project while a real run went on.
+
+**Not decided here:** holding less than a whole book (a chapter being read);
+letting a run start while a check job or an AI review is going; an engine-side
+refusal of edits to a held book; a lock on `.bridge/collection.json`.
+
+**Revisit when:** the maintainer is back; after the first real run with people
+working beside it; and if a lost update to `.bridge/collection.json` is ever
+seen.
+
+## 2026-12-01 — Accept on a proofreading finding, for every text that has an editor (Joel, for the team, #528)
+
+**Who decided.** Joel, for the team, on the authority he reported on
+2026-11-30. It widens the Accept entry of that day, which ruled out "findings
+outside a verse's own words: a heading's, a footnote's, a cross-reference's and
+the introduction's" and listed them under "not decided".
+
+**What was asked.** A finding in a book's introduction had no Accept. Joel
+asked for it there, and wherever else it was missing.
+
+**Decision.** Accept is offered on any finding that has a proposal and whose
+text has an editor in Bridge, and it opens that editor, with the proposal in
+place of the quoted words and selected:
+
+| The finding is in | The editor | Its writer |
+|---|---|---|
+| a verse's words | the verse editor | `verse.edit` |
+| a footnote or a cross-reference | the verse editor: a note is part of the verse's stored string | `verse.edit` |
+| a heading | that heading's own editor (#507) | `heading.edit` |
+| the introduction | that line's own editor (#507) | `book.introduction.edit` |
+
+The reviewer changes the text further if they wish and saves, or cancels.
+Nothing is saved by Accept.
+
+**Why this is the same decision and not a new kind.** Each editor and each
+writer existed before; #507 decided that a reviewer may change a heading's and
+an introduction line's text from the editor, by "a human's explicit save,
+journalled, and refused when the text changed meanwhile". Accept does the
+first keystrokes of such an edit and stops. #507 left "any automatic edit of
+these" undecided; this is not one, since nothing is written until the reviewer
+saves.
+
+**How the text is found.** By the finding's quoted words, which must stand
+once. For a heading the search is over the chapter's headings, not the verse
+the reading named: the reading attaches a heading to a verse by its own rule,
+and Bridge keeps it with the verse it introduces. For the introduction it is
+over the lines Bridge shows. Words that stand in two headings or two lines, or
+in none as stored (a marker among them), open nothing, and the card says to
+make the change by hand.
+
+**Rules out, as before:** a write without the reviewer's save; more than one
+finding at a time; guessing between two places. **And for these two:**
+changing a heading's or a line's marker, and adding or removing one. Accept
+only replaces words inside a line that is there.
+
+**Costs, known when this was taken:**
+- The findings are still unvalidated (#505), and an introduction or a heading
+  is where a reader's proposal is most a matter of style.
+- A note's proposal is placed in the verse's stored string. If the same words
+  stand once in the verse and the note is elsewhere, the proposal goes where
+  the words are: the reviewer sees it selected before saving, and that is the
+  safeguard.
+- For a heading or the introduction, "Applied" is shown only when the
+  proposal's words are found. When neither the words nor the proposal are
+  found, the card says nothing and keeps Accept, which then answers that the
+  words are not there. The reading's idea of a heading is not always Bridge's,
+  so "changed" could not be claimed.
+- The Paratext review queue's introduction region is still Paratext-only
+  (#429); nothing here sends an accepted change to Paratext.
+
+**Not decided here:** recording acceptances; one-click or bulk forms; a
+finding whose text has no editor in Bridge (the book's title lines in
+`headers.json`).
+
+**Revisit when:** the maintainer is back, with the entries of 2026-11-30.

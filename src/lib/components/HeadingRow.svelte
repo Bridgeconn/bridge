@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { waitWords } from "../holdWords";
   import UiIcon from "./UiIcon.svelte";
   import { tooltip } from "../tooltip";
   import { bridge } from "../api/bridgeClient";
@@ -6,6 +7,10 @@
   import { checkingProgress, headingsByVerse, targetDir, targetLang, verseKey } from "../stores";
   import { editSaving } from "../verseEditor";
   import type { VerseHeading } from "../types/finding";
+  import { tick } from "svelte";
+  import {
+    lineOutcome, lineProposalRequest, markProposalField, placeProposal, type LineProposalRequest,
+  } from "../proofreadingAccept";
 
   /**
    * One heading above the verse it introduces (#180), and since #507 the way
@@ -19,6 +24,11 @@
    * `heading.edit`, which refuses when the heading changed meanwhile. The
    * marker is never changed here. The heading is not part of any verse row,
    * so nothing in it selects a verse.
+   *
+   * #528: Accept on a proofreading finding that is in this heading opens this
+   * same editor with the proposal in place and selected
+   * (`lineProposalRequest`, which names the heading). The reviewer saves or
+   * cancels as for any edit of a heading; nothing is saved by the request.
    */
   export let chapter: string;
   export let verse: string;
@@ -31,6 +41,7 @@
   let saving = false;
   let error = "";
   let warnings: string[] = [];
+  let field: HTMLInputElement | undefined;
 
   $: tag = heading.tag.toLowerCase();
   $: major = tag.startsWith("ms");
@@ -47,6 +58,28 @@
     error = "";
     warnings = [];
     editing = true;
+  }
+
+  $: if ($lineProposalRequest?.kind === "heading" && $lineProposalRequest.chapter === chapter
+      && $lineProposalRequest.verse === verse && $lineProposalRequest.index === index) {
+    void takeProposal($lineProposalRequest);
+  }
+
+  /** Open this heading with a finding's proposal in place of the words it quotes. */
+  async function takeProposal(request: LineProposalRequest): Promise<void> {
+    lineProposalRequest.set(null);
+    const refuse = (message: string) => request.answer({ opened: false, replaced: false, message });
+    if (busy) return refuse("A check or a save is in progress. Wait for it to end.");
+    if (editing) return refuse("Save or cancel the heading you are editing first.");
+    const placed = placeProposal(heading.text, request.row);
+    start();
+    if (placed.at >= 0) text = placed.next;
+    await tick();
+    if (field) {
+      if (placed.at >= 0) markProposalField(field, placed.at, request.row.suggested.length);
+      if (typeof field.scrollIntoView === "function") field.scrollIntoView({ block: "center" });
+    }
+    request.answer(lineOutcome("heading", placed, "Enter"));
   }
 
   function cancel(): void {
@@ -91,7 +124,7 @@
   <div class="heading-edit" class:major class:title>
     <span class="heading-marker" aria-hidden="true">{"\\" + heading.tag}</span>
     <input
-      type="text" bind:value={text} use:focusOnMount on:keydown={onKeydown} disabled={saving}
+      type="text" bind:value={text} bind:this={field} use:focusOnMount on:keydown={onKeydown} disabled={saving}
       dir={$targetDir} lang={$targetLang} aria-label={`Text of the ${kind}`}
     />
     <button type="button" class="tool save" on:click={() => void save()} disabled={saving || text.trim() === ""}
@@ -107,7 +140,7 @@
     aria-labelledby={textId} lang={$targetLang} dir={$targetDir}>
     <span id={textId} class="heading-text">{heading.text}</span><button
       type="button" class="ui-icon-btn heading-edit-btn" disabled={busy}
-      use:tooltip={busy ? "Wait for background checking to finish before editing" : `Edit this ${kind}`}
+      use:tooltip={busy ? `${$waitWords} before editing` : `Edit this ${kind}`}
       aria-label={`Edit the ${kind}: ${heading.text}`}
       on:click|stopPropagation={start}
     ><UiIcon name="rename" /></button>

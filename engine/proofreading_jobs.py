@@ -78,6 +78,29 @@ def add_usage(total: dict[str, Any], usage: dict[str, Any] | None) -> None:
             else int(total.get(key, 0)) + int(value)
 
 
+def book_share(book: dict[str, Any]) -> float:
+    """How far a book that is being read has got, from 0 to just under 1 (#528).
+
+    A run's percent used to be the books finished over the books in the run,
+    so a run of one book stood at 0 until it ended, and a long book in a
+    longer run was flat for as long as it took. A book is read in parts
+    (`chunksDone` of `chunksTotal`, reported by the reader), then every
+    finding is verified and the workbook written. So: each part read is one
+    step, the part in hand counts as half a step, and the verifying and
+    writing after the last part are one step more. That keeps the share
+    moving while a part is with the AI, and below 1 until the book is
+    recorded, which is when it becomes a finished book. An estimate of
+    progress, not of time: parts are not equal and a request is not linear."""
+    if book.get("state") != "running":
+        return 0.0
+    total = int(book.get("chunksTotal") or 0)
+    if total <= 0:
+        return 0.0  # being prepared: nothing has been read yet
+    done = max(0, min(int(book.get("chunksDone") or 0), total))
+    steps = done + (0.5 if done < total else 0.0)
+    return min(0.99, steps / (total + 1))
+
+
 class _ProofreadingJob:
     def __init__(self, spec: ProofreadingJobSpec) -> None:
         self.id = f"prj-{uuid.uuid4().hex[:12]}"
@@ -111,14 +134,19 @@ class _ProofreadingJob:
             remaining = sum(1 for b in self.books if b["state"] in {"pending", "running"})
             # The estimate uses measured books only: skipped ones took no time.
             estimate = round(sum(timed) / len(timed) * remaining, 1) if timed and remaining else None
+            books = copy.deepcopy(self.books)
+            for book in books:
+                # Each book's own progress, for the dashboard's one-book view.
+                book["percent"] = 100 if book["state"] in {"done", "skipped", "failed"} else round(100 * book_share(book))
+            in_hand = sum(book_share(b) for b in self.books)
             return {
                 "jobId": self.id, "state": self.state, "paused": self.paused, "stage": self.stage,
                 "halted": self.halted,
                 "collectionPath": self.spec.collection_path, "reference": self.spec.reference,
                 "totalBooks": len(self.books), "completedBooks": len(done),
-                "percent": round(100 * len(done) / len(self.books)) if self.books else 100,
+                "percent": round(100 * (len(done) + in_hand) / len(self.books)) if self.books else 100,
                 "currentBook": self.current_book,
-                "books": copy.deepcopy(self.books),
+                "books": books,
                 "findings": sum(int(b["findings"] or 0) for b in self.books if b["state"] in {"done", "skipped"}),
                 "usage": dict(self.usage),
                 "elapsedSeconds": round(time.monotonic() - self.started_monotonic, 1),
@@ -139,6 +167,19 @@ class ProofreadingJobManager:
         with self._lock:
             job = self._jobs.get(self._active_id or "")
             return job is not None and job.state not in TERMINAL_STATES
+
+    def unfinished_books(self) -> set[str]:
+        """The books the run in progress has still to read, waiting or being
+        read, lower case; empty when no run is active (#528). These are the
+        books a run holds: it reads their text as it stood when it started and
+        writes their findings when each is done. A book it has finished, and
+        one that was never in it, it does not touch again."""
+        with self._lock:
+            job = self._jobs.get(self._active_id or "")
+        if job is None or job.state in TERMINAL_STATES:
+            return set()
+        with job.lock:
+            return {str(b["bookId"]).lower() for b in job.books if b["state"] in {"pending", "running"}}
 
     def start(self, spec: ProofreadingJobSpec, *, prepare: Prepare, run_book: RunBook, record_run: RecordRun,
               finish: Optional[Callable[[], None]] = None,
@@ -251,18 +292,25 @@ class ProofreadingJobManager:
                 elapsed = round(time.monotonic() - started, 2)
                 entry = {**result, "bookId": row["bookId"], "state": "done", "completedAt": _now(),
                          "elapsedSeconds": elapsed}
+                # The record first, the state after (#528): a status that says a
+                # book is done is what makes the dashboard read the record
+                # again, so the record must be there by then. The other way
+                # round, a poll between the two read a record without the
+                # book and did not look again until the next book finished.
+                not_recorded: Optional[str] = None
+                try:
+                    record_run(entry)
+                except Exception as exc:
+                    not_recorded = f"The book was read but its run was not recorded: {exc}"
                 with job.lock:
                     row.update(state="done", elapsedSeconds=elapsed, completedAt=entry["completedAt"],
                                findings=int(result.get("findings") or 0),
                                bySeverity=dict(result.get("bySeverity") or {}),
                                usage={**_ZERO_USAGE, **(result.get("usage") or {})},
                                note="; ".join(result.get("notes") or []) or None)
+                    if not_recorded:
+                        row["error"] = not_recorded
                     add_usage(job.usage, result.get("usage"))
-                try:
-                    record_run(entry)
-                except Exception as exc:
-                    with job.lock:
-                        row["error"] = f"The book was read but its run was not recorded: {exc}"
             with job.lock:
                 job.current_book = None
             if finish is not None and read_any and not job.cancel_event.is_set():

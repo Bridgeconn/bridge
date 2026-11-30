@@ -8,6 +8,7 @@ import type {
 } from "../types/languageQa";
 import type { CollectionQaSnapshot } from "../types/collectionQa";
 import type {
+  ProofreadingDecision, ProofreadingDecisionResult,
   ProofreadingPreflight, ProofreadingReference, ProofreadingReport, ProofreadingRows, ProofreadingSnapshot,
 } from "../types/proofreading";
 import type {
@@ -349,6 +350,7 @@ export type EngineMethod =
   | "proofreading.report"
   | "proofreading.rows"
   | "proofreading.export"
+  | "proofreading.decide"
   | "ai.review.cancel"
   | "ai.review.listForChapter"
   | "ai.chatgpt.status"
@@ -821,6 +823,12 @@ export const bridge = {
 
   proofreadingRows(bookId: string): Promise<ProofreadingRows> {
     return call("proofreading.rows", { bookId });
+  },
+
+  /** #528: reject one finding of the open book, or restore it. Kept in that
+   *  book's workbench on this computer; writes no Scripture. */
+  proofreadingDecide(findingId: string, decision: ProofreadingDecision): Promise<ProofreadingDecisionResult> {
+    return call("proofreading.decide", { findingId, decision });
   },
 
   /** The stored findings of the named books (every book when none are named)

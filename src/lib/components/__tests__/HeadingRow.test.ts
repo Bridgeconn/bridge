@@ -137,3 +137,64 @@ describe("HeadingRow editing", () => {
     expect(screen.getByLabelText("Save the heading")).toBeDisabled();
   });
 });
+
+// #528 (Joel for the team, 2026-12-01): Accept on a proofreading finding that
+// is in a heading opens the heading's own editor with the proposal in place.
+describe("HeadingRow taking a proofreading proposal", () => {
+  const row = { id: "f", book: "PSA", chapter: "3", verse: "1", issueType: "Possible typo", category: "Typo",
+    severity: "Low", confidence: "Medium", original: "Daivd", suggested: "David", explanation: "", referenceNote: "",
+    decisionNeeded: "No", location: "Heading", anchor: "" };
+
+  async function ask(extra: Record<string, unknown>) {
+    const { lineProposalRequest } = await import("../../proofreadingAccept");
+    return new Promise<{ opened: boolean; replaced: boolean; message: string }>((resolve) => {
+      lineProposalRequest.set({ kind: "heading", row, chapter: "3", verse: "1", index: 0, answer: resolve, ...extra } as never);
+    });
+  }
+
+  it("opens its editor with the proposal in place of the quoted words, selected, and saves nothing", async () => {
+    show("s", "A psalm of Daivd");
+    const outcome = await ask({});
+    expect(outcome).toMatchObject({ opened: true, replaced: true });
+    expect(outcome.message).toMatch(/proposal is in the heading, selected.*save it \(Enter\)/);
+    const input = screen.getByLabelText("Text of the heading") as HTMLInputElement;
+    expect(input.value).toBe("A psalm of David");
+    expect(input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)).toBe("David");
+    expect(input.hasAttribute("data-proofread-proposal")).toBe(true);
+    expect(editHeading).not.toHaveBeenCalled();
+    // Esc leaves the heading as it was.
+    await fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.getByText("A psalm of Daivd")).toBeInTheDocument();
+    expect(editHeading).not.toHaveBeenCalled();
+  });
+
+  it("saves through the heading's own writer, with the text the edit started from", async () => {
+    editHeading.mockResolvedValue({ headings: [{ tag: "s", text: "A psalm of David" }], warnings: [] });
+    show("s", "A psalm of Daivd");
+    await ask({});
+    await fireEvent.keyDown(screen.getByLabelText("Text of the heading"), { key: "Enter" });
+    await waitFor(() => expect(editHeading).toHaveBeenCalledWith("3", "1", 0, "A psalm of David", "A psalm of Daivd"));
+  });
+
+  it("leaves a request for another heading alone, and opens unchanged when the words stand twice", async () => {
+    show("s", "Daivd and Daivd");
+    const { lineProposalRequest } = await import("../../proofreadingAccept");
+    lineProposalRequest.set({ kind: "heading", row, chapter: "3", verse: "1", index: 1, answer: () => {} } as never);
+    await Promise.resolve();
+    expect(screen.queryByLabelText("Text of the heading")).toBeNull();
+    expect(get(lineProposalRequest)).not.toBeNull();
+    lineProposalRequest.set(null);
+
+    const outcome = await ask({});
+    expect(outcome).toMatchObject({ opened: true, replaced: false });
+    expect(outcome.message).toMatch(/stand 2 times in the heading/);
+    expect((screen.getByLabelText("Text of the heading") as HTMLInputElement).value).toBe("Daivd and Daivd");
+  });
+
+  it("refuses while a check holds the editor", async () => {
+    checkingProgress.set({ ...idle, running: true });
+    show("s", "A psalm of Daivd");
+    expect(await ask({})).toMatchObject({ opened: false, replaced: false });
+    expect(screen.queryByLabelText("Text of the heading")).toBeNull();
+  });
+});

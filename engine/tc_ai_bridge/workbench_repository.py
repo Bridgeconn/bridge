@@ -41,7 +41,7 @@ _GENERATIONS: dict[str, int] = {}
 _GENERATION_LOCK = threading.Lock()
 
 
-WORKBENCH_SCHEMA_VERSION = 13
+WORKBENCH_SCHEMA_VERSION = 14
 WORKBENCH_SCHEMA_ID = "bridge-workbench-v1"
 
 _IDENTIFIER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -82,6 +82,7 @@ MUTABLE_TABLES: tuple[str, ...] = (
     "paratext_review_decisions",
     "paratext_review_state",
     "proofreading_results",
+    "proofreading_decisions",
 )
 
 
@@ -886,6 +887,36 @@ CREATE UNIQUE INDEX ux_proofreading_results_chapter
     ON proofreading_results(project_id, book_id, chapter, basis);
 """
 
+# v14 (#528, Joel for the team 2026-11-30): a reviewer's Reject on a
+# proofreading finding, and its Restore. One row per finding, keyed by the
+# finding's id (`proofreading.finding_id`, stable across runs, so a rejected
+# finding stays rejected when the book is read again and the same finding
+# comes back). Human-owned, unlike `proofreading_results`, which a run
+# rewrites: a run never touches this table. `decision` is "rejected" or
+# "restored"; a changed decision is a new revision of the row, and every
+# revision is a change_log row, so the history is kept. NOT_SYNCED for now:
+# Joel asked for one computer first, to be looked at again; the findings a
+# decision is about are device-local too. Lifted columns are nullable, as in
+# v13, so the generic per-table tests still pass. Additive: no existing table
+# is touched.
+_MIGRATION_V14 = r"""
+CREATE TABLE proofreading_decisions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    book_id TEXT,
+    revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1),
+    actor_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    finding_id TEXT,
+    decision TEXT
+);
+CREATE UNIQUE INDEX ux_proofreading_decisions_finding
+    ON proofreading_decisions(project_id, book_id, finding_id);
+"""
+
 _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (1, _MIGRATION_V1),
     (2, _MIGRATION_V2),
@@ -900,6 +931,7 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (11, _MIGRATION_V11),
     (12, _MIGRATION_V12),
     (13, _MIGRATION_V13),
+    (14, _MIGRATION_V14),
 )
 
 

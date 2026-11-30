@@ -28679,3 +28679,876 @@ serves.
 **State at the end of the day.** `main` is at `f5e39ee` and level with
 `origin/main`. No open pull request. #505, #521, #522, #525 and #527 are closed
 and Done on the project board. Nothing of this work is left on a branch.
+
+## 2026-11-30 — One book's proofreading from its row on the dashboard (#528)
+
+Tester feedback on 0.27.0, brought by Joel: the proofreading run could only be
+started from the header's Proofread button and read in the big report dialog.
+A book's row already carries its QA state as an icon; the same was asked for
+proofreading. Done on the branch `proofread-per-book-528`, not on `main`: Joel
+asked for a branch per item from this round of feedback, tested locally, then a
+pull request.
+
+**What changed (frontend only).**
+
+- A book row has a second icon, after the QA one. **Proofread** on a book with
+  no proofreading report; **View proofreading report** once it has one; a
+  spinner while it is being read.
+- Proofread opens `ProofreadingStartDialog` in a new one-book mode (`bookId`,
+  `bookName`): AI, Reference with Change, Language, that book's estimate, Cancel
+  and Start. No choice of books and no "also read unchanged books" tick.
+- View proofreading report shows that book's findings in the report card, in
+  place of the QA report (`BookProofreadingReport.svelte`): counts by severity,
+  the filters, the table, Open workbook and Export this book. The row's View QA
+  report, or the card's close icon, goes back to the QA report.
+- The card has **Proofread again**. It opens the same dialog with `again`: it
+  says when the book was read and how many findings it has, that the whole book
+  is sent again, what that uses, and that the new reading replaces the report.
+  Only its "Proofread again" button starts anything, and it starts with
+  `force: true`, since the engine skips a book unchanged since its recorded run.
+- While a book started from its row is read, the card shows the run (stage,
+  parts read, elapsed, Cancel) and then the new report.
+- `ProofreadingBookFindings.svelte` is the findings table taken out of
+  `ProofreadingReportDialog.svelte`, so the dialog and the card show one thing.
+  The dialog's markup and behaviour are otherwise as they were.
+- `proofreading.ts` has a new store, `proofreadingRecord` (the answer of
+  `proofreading.report`), read when the dashboard opens on a project and again
+  whenever a run stops, and `exportProofreadingFindings`, the export the dialog
+  already did, now shared.
+
+**Why the rows read the record and not the run's snapshot.**
+`ProofreadingJobManager` never clears its last job, so once a run has finished
+in a session `proofreading.status` answers with that run's books only. A row's
+icon judged by it would lose every other book's report after one book was read.
+`proofreading.report` reads `proofreadRuns[]` for every book and opens none.
+
+**Engine: nothing.** `proofreading.start` already takes a list of books and
+`force`; `proofreading.rows` already peeks one book's findings without opening
+it. No new RPC, no schema change, no change to what a run sends or stores. A
+finding is still a row in a report.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 149
+files, 1535 tests passed, among them the new
+`ProjectDashboardProofreading.test.ts` (9 tests: the row icon in each state, the
+one-book dialog and what it sends, a book the toolkit cannot read, the report in
+the card with filter, export and workbook, going back to the QA report, the
+confirmation before a second reading and `force`, the new report after a run
+ends with the other books' icons kept, a run that stops at a plan limit, a
+start that fails). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python and no Rust file
+changed. The desktop app: nothing here was looked at in a window, and no real
+reading was started, so no token was spent.
+
+**Not verified, for a look in the desktop app at 1366x768.** Four icons on a
+book row beside a long book name and a QA chip; the findings table inside the
+report card (its own scrolling, the sticky column heads, the horizontal scroll
+when the card is narrow); the four severity tiles; the one-book dialog and its
+"again" notice; the card while a book is read; the stacked layout below 900px.
+
+**Seen on the way, not changed.**
+
+- The header bar's idle line counts only the books of the last run of the
+  session ("1 of 66 books proofread" after one book is read alone, though more
+  were read before). Same cause as above. It was already so after a "Choose
+  books" run; reading one book from its row makes it easy to meet.
+- The report's line "3 findings· read ... · against esv" has no space before
+  its first and third dot: the space that opens an `{#if}` block is dropped.
+  The line was moved as it was.
+
+## 2026-11-30 — #528 after Joel's first look in the desktop app
+
+Joel ran the branch and sent four screenshots. Three things from him, and the
+two things the entry above lists as "seen on the way", which he asked to have
+fixed on this branch.
+
+**The report card was blue.** With a proofreading report or a reading in
+progress in it, the whole card body had the accent colour behind it and the
+grey text could hardly be read. Cause: the new class on the card body was named
+`fill`, and `ProjectDashboard.svelte` already has `.fill { background:
+var(--accent) }`, the bar of a book's progress meter. The name brought the
+colour. It is now `.card-body.proofread`, with a comment saying why not `fill`.
+jsdom does not paint, so no test saw it; one now asserts the card body does not
+carry `fill`, which pins this cause and nothing more.
+
+**A close icon on both reports, and both close to the first state.** The QA
+report had no close icon, and the proofreading report's went back to the QA
+report under it. Now each has one, and closing either leaves the card as it is
+before any book is picked ("Pick a book on the left..."). For that the
+dashboard has `onCloseReport`, and `App.svelte` `closeDashboardReport()`: what
+is shown is dropped, and the copy kept for the session stays, so the row's View
+QA report shows it again without a rebuild. A check job that ended badly leaves
+the card too; a running one is not touched. The row's View QA report still
+goes from a proofreading report straight to the QA report.
+
+**The header bar's count.** "1 of N books proofread" after one book was read
+alone, though more were read before. The bar's idle line and its report button
+now read each book's recorded run (`proofreadingRecord`) and fall back to the
+status only when the record could not be read. The record is read with the
+first status read (`refreshProofreading`), so the dashboard no longer asks for
+it itself. "N not read" still comes from the last run, which is what it means.
+
+**The line with no spaces.** "52 findings· read ...· against esv· gpt-6.2-sol"
+is now joined in the script with " · ", and says "1 finding" for one.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 149
+files, 1538 tests passed. New or changed: closing either report to the first
+state; the bar counting every recorded run and not the last run's books; the
+bar falling back to the status; the line with its spaces. The bar's older tests
+now give a record that agrees with their status, since the two are read
+together. `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me.
+
+**Not verified, for Joel in the desktop app.** That the card is white again in
+both states he photographed; the two close icons and the state they leave; the
+bar's line after reading one book of a project that has others read.
+
+## 2026-11-30 — #528 after Joel's second look: the paragraph behind an info icon, the buttons in the card's head
+
+Joel confirmed the white card and the close icons, and asked for less text on
+both reports.
+
+**The big report dialog.** Under a book's name stood two lines: what was found,
+when, against what and by which model, then what of the reader's answer was not
+kept and the toolkit's notes. They are now behind an info icon beside the name
+("About this reading"), the pattern the alignment screens use: a hint on hover
+or focus. Open workbook and Export this book stay where they were.
+
+**The one-book report in the dashboard card.** The same two lines and Export
+this book are gone from the card's body, which is now the four counts, the
+filters and the table. The card's head carries them, left of Proofread again
+and the close icon: the info icon, Open workbook when the run wrote one, and
+Export this book, each an icon with a hint like the head's other buttons. None
+of the three is shown while the book is being read.
+
+**How.** `proofreadingRunDetails()` in `proofreading.ts` writes the words once
+for both places, a little shorter than the paragraph was ("0 not found in the
+text and 4 overlapping another were not kept"); it claims nothing the old lines
+did not. `ProofreadingBookFindings` takes `head` (was `showName`): the dialog
+keeps its head, the card asks for none. `BookProofreadingReport` exports
+`exportBook()` and `openWorkbook()` and binds `workbook` out, so the logic
+stays in it and the dashboard's head only calls in. `UiIcon` has a `workbook`
+glyph (a small table).
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 149
+files, 1538 tests passed; the dialog's and the card's tests now read the words
+from the hint, and the card's asserts its body holds no button. `npm run build`
+passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me.
+
+**Not verified, for Joel in the desktop app.** The info icon beside the name in
+the dialog and its hint (how it sits, whether the text is easy to read at the
+hint's 320px width); the five icons in the card's head beside a long book name
+at 1366x768; the new workbook glyph, which only shows for a book whose run
+wrote a workbook.
+
+## 2026-11-30 — #528: a row of a proofreading report opens its verse, and the Review panel has a Proofreading tab
+
+Joel tested the info icon and the card head ("working fine") and asked for the
+next part on the same branch and the same issue: a row of the QA report takes
+the reviewer to its verse in the editor with the Review panel open; a row of a
+proofreading report should do the same, and the Review panel should have a
+Proofreading tab beside Greek Room, Core check, Language QA and AI review that
+shows the open book's report. Showing only the selected chapters was named as a
+later step, for its own issue; it is not in this work.
+
+**What changed (frontend only).**
+
+- A row of a proofreading report is a way to its verse, in both places it is
+  shown: the header's report dialog and the one-book report in the dashboard
+  card. A click anywhere on the row does it, and the row's reference ("1:3",
+  "Intro") is a button, which is what a keyboard reaches. A drag that selected
+  some of a row's words, to copy a proposal, is not taken as a click.
+- `App.svelte` `navigateToProofreadingRow`: the book is opened first when it is
+  another one (the existing `navigateToReportRow`), the editor goes to the
+  verse, and `showProofreadingTab()` opens the Review column on the new tab. A
+  finding in a book's introduction has no verse: it opens the top of chapter 1,
+  above which the introduction is shown. Nothing is shown when the editor did
+  not get there (a book not in the collection, a switch that was refused).
+- `ReviewPanel.svelte` has a fifth tab, **Proofreading**, last in the row
+  (`ReviewTab` gains `"proofread"`). Its body is `ProofreadingReviewTab.svelte`:
+  how many findings the book has, an info icon with the reading's details, a
+  severity filter, then two lists of cards (`ProofreadingFindingCard.svelte`;
+  the report's five-column table does not fit the column). First **On TIT 1:3**,
+  the findings on the selected verse; then **The whole book**, fifty at a time,
+  with the selected verse's own marked. A card's reference opens its verse. The
+  tab's count is the selected verse's findings.
+- The tab asks the engine itself (`proofreading.report` and
+  `proofreading.rows` for the open book) and only once it is first shown, so
+  opening a book costs nothing more, and it works in a Review panel moved to
+  its own window, where the main window's stores are not. It reads again when
+  the book changes, when it is shown again, and when a run has stopped.
+- `navigateToFinding` now lands on the verse that holds a number when the
+  chapter has it in a bridge or a lettered segment ("3" in "3-4"), through the
+  existing `resolveVerse`; before, anything but the chapter's own id fell back
+  to the first verse. A QA report row always carries the chapter's own id, so
+  nothing changes for it.
+
+**What this is not.** `CLAUDE.md` lists "letting a proofreading finding change
+anything" under stop and ask: applying one, turning one into a `QaFinding` or a
+decision, sending one to Paratext. None of that is here. The tab shows the rows
+of the report in another place. A card has one button, its reference. Nothing
+is given a status, the open count in the panel's bar does not count them, and
+the verse's marks in the text are untouched. Taken as inside what #505 decided;
+flagged here for the maintainer because the rows now sit one tab away from
+findings that do carry decisions.
+
+**Engine: nothing.** No new RPC, no schema change.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 151
+files, 1556 tests passed. New: `ProofreadingReviewTab.test.ts` (12 tests: reads
+nothing until shown, the verse's findings first, following the editor's verse
+without another read, references and the introduction, the severity filter,
+paging, the info icon, a book not proofread, a failed read and Try again, a
+re-read after a run, and the helpers) and `ReviewPanelProofreading.test.ts` (3:
+the fifth tab and its count, a report row's landing, the panel's navigation).
+Added to the dashboard's and the bar's tests: a row click and a reference click
+hand on the row's book, chapter and verse. Two older tests that listed the
+panel's four tabs now list five. `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me. `navigateToProofreadingRow` and the change in
+`navigateToFinding` are in `App.svelte`, which has no test that drives them:
+they are believed right from reading, not watched.
+
+**Not verified, for Joel in the desktop app at 1366x768.** A row click in the
+card and in the dialog landing on the right verse with the Review panel on the
+Proofreading tab, for the open book and for another book of the project; an
+introduction's finding; five tabs in the Review column at its narrow widths
+(they shorten with an ellipsis, as the four did); the cards in that column; the
+tab in a Review panel moved to its own window; a verse inside a bridge.
+
+**For later, its own issue (Joel).** Showing the report for the selected
+chapters only.
+
+## 2026-11-30 — #528 after Joel's look at the Proofreading tab: chapter first, Bridge's own dropdowns, the words lit in the text
+
+Joel tried the row click and the tab and sent seven points. Six are done here.
+The seventh, Accept and Ignore on a proofreading finding, is on `CLAUDE.md`'s
+stop-and-ask list and is not built: see the end of this entry.
+
+**1. The closing line is gone** from the one-book report in the dashboard card
+("Every row is a proposal ... No Scripture was changed."), and from the Review
+tab: the room goes to the list. The header's report dialog still says it under
+its title.
+
+**2. A very light hover on every list.** A row of the report table (the dialog
+and the card) and a card of the Review tab take the faint surface colour under
+the pointer.
+
+**3. Bridge's own dropdown, `FilterSelect.svelte`,** in place of the system's
+select, for Severity and Issue type in the report table and in the Review tab,
+which had no issue-type filter before. A button that shows the choice and turns
+accent when one is made; under it a list with "every" first, then each value
+with how many it holds, a coloured dot for a severity and a tick on the chosen
+one. It closes on a choice, on Escape (without closing a dialog under it) and
+on a press anywhere else; Up and Down move through it; it turns to its button's
+right edge when it would run out of a narrow column (`data-filter-bounds`).
+
+**4. The tab's head and its scope.** The head reads: the count ("3 findings in
+chapter 1"), the info icon, the two dropdowns, and Show all at the far end, an
+icon with a hint. The tab now opens on **the editor's chapter**, which is what
+a reviewer who came from a report row is looking at; Show all widens it to the
+whole book, laid out as before (the selected verse's findings, then the book's)
+and the same button goes back. The introduction is shown above chapter 1, so
+its findings count as chapter 1's. Each arrival from a report row
+(`proofreadingArrivals`) puts the tab back on the chapter with no filter,
+whatever it was left on. The dropdowns' lists and counts are the scope's own.
+
+**5. Intro went to the first verse.** A finding in the introduction has no
+verse, so the editor opened chapter 1 and stopped at verse 1, with the
+introduction scrolled away above it. `revealProofreadingText` now opens the
+introduction if it is folded (`introOpen`), finds the quoted words in it, lights
+them and brings them to the middle of the reader; when the words are not there
+as quoted it goes to the introduction itself.
+
+**6. The quoted words are lit in the verse.** Clicking a finding's reference in
+the tab ("1:7"), and arriving from a report row, lights the words the finding
+quotes in that verse. `proofreadingReveal.ts`: the words are looked for in the
+text on screen (through styled spans and check marks, past a footnote's
+caller, spaces matched loosely) and lit with the CSS Custom Highlight API
+(`::highlight(proofread-focus)` in `index.css`), which draws over a range
+without adding an element, so the verse's own marks and their offsets are not
+touched and a proofreading finding does not become a mark. Where a webview has
+no highlight registry the words are selected instead. The light goes when the
+reader moves to another verse. A finding in a heading or a footnote is not in
+the verse's words: the verse is opened and nothing is lit. For this the row's
+`original` now travels with the row click (a fourth argument to the dashboard's
+`onNavigateToProofreading`).
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 153
+files, 1573 tests passed. New: `FilterSelect.test.ts` (5), `proofreadingReveal.test.ts`
+(10: finding words across elements, loose spaces, a verse inside a bridge, the
+wrong verse, the light going off, the folded introduction, the fallback to
+selection). `ProofreadingReviewTab.test.ts` rewritten for the chapter scope,
+Show all, both filters and the arrival reset. The dialog's, the card's and the
+panel's tests follow the dropdown, the removed line and the fourth argument.
+`npm run build` passed, and the highlight rule is in the built stylesheet.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me.
+
+**Not verified, for Joel in the desktop app at 1366x768.** Everything about how
+it looks and moves, which jsdom cannot show: the dropdown's shape and its list
+in the narrow Review column (and that it turns rather than widening the
+column); the head's order and how it wraps; the hover's strength; the lit words
+in a verse and in the introduction, and that the reader ends on them rather
+than on the verse's top (the verse list scrolls a selected verse to its top a
+tick after the selection, and the reveal is timed to come after it); the words
+of a finding whose verse has check marks or a footnote in them. On macOS and
+Linux the highlight needs a webview with the Custom Highlight API; the
+selection fallback is what an older one gets, untested there.
+
+**Not built: Accept and Ignore (Joel's point 7).** Asked for: Accept puts the
+proposal in the verse (with an edit box and Save), Ignore takes the finding off
+the list into a rejected list. `CLAUDE.md` names exactly this under stop and
+ask: "Applying one to the text, turning one into a `QaFinding` or a decision
+... is each a new decision, not a follow-up", and beside it "a second Scripture
+writer, or an alternative path for applying corrections to the text". It also
+needs somewhere to keep the decisions: `proofreading_results` is rewritten by
+every run and is device-local, so a kept decision means a new workbench table,
+a schema bump to v14, on projects that are now real ones. The finding ids were
+made stable across runs for this (`finding_id`), so the door was left open on
+purpose; walking through it is the maintainer's call, or Joel's for the team
+as with #505 and #507, recorded in `docs/DECISIONS.md`. Put to Joel as a
+question with a proposal; nothing of it is in the code.
+
+## 2026-11-30 — #528: a hover that can be seen, and Accept through the verse editor
+
+**The hover.** Joel could not see the hover added in the entry above: the faint
+surface colour on white is not a visible change. A row of the report table now
+takes the accent's tint with a 3px accent bar at its start; a card of the
+Review tab takes an accent border, a soft shadow and a 1px lift, which keeps it
+apart from the selected verse's card, which is filled with the tint.
+
+**Accept.** The entry above left Accept and Ignore unbuilt as a stop-and-ask
+item. Joel answered: he has the authority to decide on this work, and proposed
+that Accept put the verse into its ordinary edit mode with the proposal in
+place and highlighted, so the reviewer can still change it. That is what is
+built, and it is recorded in `docs/DECISIONS.md` (2026-11-30).
+
+- `proofreadingAccept.ts`: `openProofreadingProposal(row)` checks that the
+  editor is on the finding's verse, that no check runs and no edit is in hand
+  (an open edit is never thrown away), finds the quoted words in the stored
+  verse text, and calls the existing `startVerseEdit` with the proposal's span
+  as the caret, then sets `editText` to the text with the proposal in place.
+  The words must stand exactly once: twice, or not as stored, opens the verse
+  unchanged with a sentence saying why. It never calls `verse.edit`.
+- The editor's textarea is marked `data-proofread-proposal`, and `index.css`
+  draws that textarea's selection green. A textarea cannot colour part of its
+  text, so "highlighted in green" is the selection: it goes with the first
+  click in the box.
+- `proposalState(row, verseTexts)` reads where a proposal stands off the loaded
+  verses: open, applied, changed, or unknown (another chapter, or not a
+  verse-text finding). A card shows "Applied" or "Verse changed" and offers no
+  Accept then. Nothing is stored.
+- `ProofreadingFindingCard` has the Accept button (a green pill with a tick)
+  and a line under it for what the click did; `ProofreadingReviewTab` goes to
+  the finding's verse first when the editor is elsewhere. Accept is disabled
+  while a run holds the app or an edit is open, and absent in a Review panel
+  moved to its own window (`canEdit`), where the editor is not.
+
+**Ignore is not built.** It needs a kept list, so a new workbench table and a
+schema bump to v14. Joel's own reading was that only this half needs the bigger
+change, and that is right. Put back to him as a yes or no on the schema change.
+
+**Engine: nothing.** No new RPC, no schema change, no new writer.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 154
+files, 1585 tests passed. New: `proofreadingAccept.test.ts` (8: which findings
+are offered, the bridge that holds a verse, the proposal's state read from the
+text, the editor opened with the proposal in place and nothing sent to the
+engine, the selection being exactly the proposal, no guessing, the refusals and
+an edit in hand kept) and four in the tab's test (the editor opened, the
+navigation first, "Applied" and "Verse changed", no Accept during a run or
+without an editor). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed). The desktop app, by me: Accept has not been pressed in a real
+window, and no verse has been saved through it by anyone yet.
+
+**Not verified, for Joel in the desktop app.** The hover on the table and the
+cards; Accept on a finding of the selected verse and of another verse (the
+editor opens, the proposal is in and selected in green, the box has grown to
+its text); Save and then "Applied" on the card; Cancel leaving the verse as it
+was; a finding whose words stand twice; a verse with a footnote or a `\w`
+marker in the quoted words; that the Review tab's own state survives the
+re-check that follows a save.
+
+## 2026-11-30 — #528: Reject on a proofreading finding, kept in the workbench (schema v13 to v14)
+
+Joel's answer to the question the entry above ended on: yes to the schema
+change, on this branch, on one computer for now. Recorded in
+`docs/DECISIONS.md` (2026-11-30, the second entry of the day).
+
+**Schema: workbench v14.** `WORKBENCH_SCHEMA_VERSION` 13 to 14, one forward
+block, `_MIGRATION_V14`: `CREATE TABLE proofreading_decisions` (the common
+columns, plus `finding_id` and `decision`, both nullable as the lifted columns
+of v11 to v13 are) and a unique index on `(project_id, book_id, finding_id)`.
+Additive: no existing table is touched and no earlier block is edited. The
+table is in `MUTABLE_TABLES` and not in `hub_sync.SYNCED_TABLES`, so it is
+`NOT_SYNCED` by construction. The semantic database (v16) and
+`workspace.sqlite3` (v5) are unchanged. A project is upgraded when it is next
+opened; the repository backs the database up first, as for every upgrade.
+**0.27.0 will refuse a project this build has opened** ("newer than
+supported"), which is the rule working, and a one-way step for real projects.
+
+**Engine.**
+- `tc_project.py`: `set_proofreading_decision(finding_id, decision, finding=)`
+  (one row per finding through the generic revision-checked write, so every
+  change is a new revision and a change_log event), `rejected_proofreading_findings()`,
+  and `peek_rejected_proofreading_findings(root)`, read-only like the rows'
+  peek, [] for a database that has no such table.
+- `proofreading_service.py`: `decide(finding_id, decision)` for the open book
+  only, refused during a proofreading run, for a finding that is not in the
+  book's report (a rejection of one that has since gone can still be taken
+  back) and for any word but "rejected" and "restored". `rows` answers with
+  `rejected` beside the rows; the export has a last column "Rejected".
+- `bridge_service.py`: `Methods.PROOFREADING_DECIDE` and its arm.
+  `authorization.py`: `proofreading.decide` is a WRITE, as `verse.decide` is.
+
+**Frontend.** `proofreadingDecide` in the client and the method union; no
+timeout arm in `sidecar.rs`, the call is one small write. The card has
+**Reject** beside Accept (pills: grey at rest, red under the pointer), and a
+rejected card is quieter with **Restore**. The tab keeps rejected findings out
+of its lists, counts, the dropdowns' numbers and the tab's own count, and
+lists them under a folded **Rejected (n)** at the foot, for the scope shown.
+The report table (the dialog and the dashboard card) marks a rejected row and
+dims it. Reject is disabled while a run holds the app and absent in a Review
+panel moved to its own window.
+
+**Run and watched.**
+- Engine, the full suite: `pytest -n auto --basetemp=C:/t507/bt528full`, 6128
+  passed, 15 failed, 4 skipped, 3 xfailed in 12 min 17 s. Twelve of the fifteen
+  are the Stage 3 failures expected on this machine
+  (`tests/semantic/test_semantic_mapping_stage3.py`). The other three were
+  tests that pinned the workbench at v13
+  (`test_workbench_repository.py` twice, `test_language_qa_editor_stores.py`):
+  the pins now say 14, and `tests/persistence` was run again whole, 258
+  passed. The full suite was not run a second time after those three one-line
+  changes to test files.
+- New engine tests: `tests/persistence/test_proofreading_decisions_store.py`
+  (8: kept and taken back with its revisions and change_log rows, the two
+  words only, a new run leaving the decisions, the read-only peek, not synced,
+  **a v13 database upgraded with every earlier row compared before and
+  after**, a v14 database refused by a v13 ladder, the findings' peek
+  unchanged) and two in `tests/service/test_proofreading_protocol.py` (reject,
+  the rows and the export marking it, a forced second reading leaving it,
+  restore, Scripture compared before and after; the refusals). The
+  role-classification pin (`test_authorize_roles.py`) passes with the new
+  method.
+- Frontend: `npm run check` 0 errors, 0 warnings; `npm run test` 154 files,
+  1590 tests passed (five new: reject and restore, findings rejected earlier,
+  a refusal shown on the card, not offered during a run or without an editor,
+  the table's mark); `npm run build` passed.
+
+**Not run.** The Rust checks (no Rust file changed). `scripts/smoke_sidecars.py`
+and the frozen sidecars: **the engine changed, so the sidecars in
+`src-tauri/binaries/` are stale until `scripts/build-sidecars.ps1` is run**;
+the desktop app would otherwise answer `proofreading.decide` as an unknown
+method and still open projects at v13. The desktop app, by me.
+
+**Not verified, for Joel.** After rebuilding the sidecars, on a **copy** of a
+project (the upgrade is one-way): Reject and Restore on a card; the Rejected
+list; the counts in the tab against the header's; the mark in the dashboard
+table and the dialog; the export's new column; that the project still opens
+and reads as before; a backup folder `pre-workbench-v14-*` beside the
+database.
+
+## 2026-11-30 — #528 after Joel's first run of Accept and Reject in the desktop app: shorter cards, standard buttons
+
+Joel rebuilt the sidecars, ran `npm run tauri dev` on the branch and tried the
+tab. The frozen pair he built was checked first: `scripts/smoke_sidecars.py
+engine/dist/bridge-engine.exe` passed, the proofreading toolkit's ten tool
+calls among its steps. Four points from him.
+
+**1. "What is the 1 on the Proofreading tab, and why is its style different?"**
+It is the number of open proofreading findings on the selected verse, as every
+tab's count is about the selected verse; it read oddly beside a list headed
+"25 findings in chapter 1". Its style is not different: the selected tab's
+count is drawn filled (`.tabs button.active .tab-count`), and Proofreading was
+the selected tab. Nothing changed in how it is counted or drawn; the tab's
+title now says "Proofreading: 1 open on this verse". Left as it is, for him to
+say if the chapter's number would serve better there.
+
+**2. "Why no Accept on the introduction's findings?"** As decided: Accept opens
+the verse editor, and an introduction line is not a verse. It has its own
+editor (#507). Offering Accept there is one of the things the decision left
+open; not built.
+
+**3. The buttons.** Reject was grey at rest and red only under the pointer,
+beside a green Accept: two treatments in one row. Both are now the app's own
+small button (`.ui-btn small`): Reject is `.danger` (red text; red border and
+tint on hover), and Accept is a new `.ui-btn.success` in `index.css`, the same
+rule in green. Restore is the plain one. The pills are gone.
+
+**4. Too much on a card.** A card listed the reason in full, the reference's
+words, and a line of location, confidence and decision, so the issue and the
+fix were hard to pick out. At rest a card is now: where, severity, kind; the
+words and the proposal, a size larger than before; two lines of the reason
+(clamped); the buttons. **More**, at the end of the buttons' row, opens the
+rest of the reason and the two lines of notes, and becomes Less. Each card
+opens on its own.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 154
+files, 1591 tests passed (one new: a card at rest, More and Less, the buttons'
+classes). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python or Rust file
+changed in this round, so the sidecars Joel built are still current.
+
+**Not verified, for Joel in the desktop app.** The two-line clamp on a long
+reason (jsdom does not lay out, so the test checks the class, not the cut);
+the buttons' look at rest and under the pointer; the card's height now; More
+on a card whose reason is one line, where it only adds the notes.
+
+## 2026-11-30 — #528: reports during a run, a progress bar that moves, and a cancel that does not wait
+
+Two reports from the team's testing of proofreading, analysed in another
+session and checked here against the branch line by line: (1) while a book is
+being proofread, the reports of books already proofread cannot be seen; (2) the
+progress bar does not work as expected. Both were real. Joel added a third from
+his own run (cancelling takes long) and a question (does a cancelled second
+reading keep the old report), and set the plan for the first.
+
+**Reports during a run (Joel's plan).** However a run was started (a book's
+row, or the header for all, the Old or New Testament, or chosen books), the
+book list says where each book is, and a finished book's report opens while
+the run goes on.
+- The book being read spins. A book waiting its turn shows a still grey ring
+  ("Waiting to be proofread"). A book that is finished, or that has an earlier
+  report and is only waiting, has its View proofreading report icon, enabled.
+- The row's View icon was disabled by `busy`, which was meant to stop a second
+  reading from starting and caught the report too. It now waits only for what
+  really holds the card (a book being opened, a check job of this dashboard, a
+  QA report being built). Proofread and Proofread again still wait for the run.
+- `proofreading.ts` reads each book's recorded run again whenever a run
+  finishes a book (`completedBooks` rises), not only when the run stops. Until
+  now a book done an hour ago had no report icon until the last book ended.
+- The header is left as it was, as Joel asked: Pause and Cancel during a run,
+  no report button there until it ends.
+- A row of a report opened during a run still opens its verse for the open
+  book (read-only while the run lasts); for another book the switch is refused
+  with the sentence it already had.
+
+**The progress bar.** A run's percent was books finished over books in the
+run: a run of one book, the usual way to start since this branch, stood at 0
+until it ended. `proofreading_jobs.book_share` now gives the book in hand a
+share: each part read is one step, the part with the AI counts as half, and
+verifying and writing after the last part are one more, so the share moves
+while a part is being read and is short of 1 until the book is recorded. The
+run's percent is finished books plus that share; the header bar and the top
+strip follow with no change of their own. Each book of the snapshot carries
+its own `percent`, which the one-book card now draws instead of parts read
+over parts, which stood full through verifying and writing. It is progress,
+not time: parts are not equal, and "about N left" still needs one finished
+book to reckon from.
+
+**Cancel.** A cancel was noticed only between steps, and one request to the
+reader (up to three chapters, up to fifteen minutes allowed) cannot be
+stopped, so a cancel during a read waited for it: minutes. In
+`proofreading_service` the request now runs on its own thread while the run's
+thread watches the cancel flag five times a second. On a cancel the answer is
+no longer waited for: the run ends at once, the request is left to finish, its
+answer is dropped, and what it cost is still added to the usage total when it
+comes back, since the provider charges for it either way. Each call is counted
+once by whichever thread reaches it first (`count_new`, under the run's usage
+lock). What is still not interruptible: one tool call (a second or two) and
+the staging before the first book. If Bridge is closed before an abandoned
+request returns, that request's tokens are not counted.
+
+**A cancelled second reading keeps the old report.** It always did: a book's
+findings are written once, at the end of its reading, and a cancel records
+nothing. Now pinned by a test.
+
+**Run and watched.**
+- Engine: `tests/jobs/test_proofreading_jobs.py` (new, 12: the share at each
+  point of a book, and a two-book run whose percent is 12 while the first is
+  read and 83, not 100, while the second is verified) run three times, 12
+  passed each; `tests/service/test_proofreading_protocol.py`, 28 passed with
+  the two new ones (**a cancel returning while the request is still out, with
+  its cost counted once when it comes back and the run startable again; a
+  cancelled forced re-read leaving rows and record as they were**). Four Python
+  files changed, so the full suite was not run again; the earlier full run of
+  the day stands for the rest.
+- Frontend: `npm run check` 0 errors, 0 warnings; `npm run test` 154 files,
+  1593 tests passed (two new: a two-book run with the spinner, the waiting
+  ring, the record read again and a finished book's report opened mid-run; the
+  card's bar at 67%, not full, while verifying). `npm run build` passed.
+
+**Not run.** The Rust checks (no Rust file changed), the frozen-sidecar smoke
+test (**the engine changed again: the sidecars must be rebuilt**), the desktop
+app, and no real reading: the cancel was tried against a scripted provider
+that holds its answer, not against OpenAI.
+
+**Not verified, for Joel in the desktop app after `build-sidecars.ps1`.** A
+run of one book: the header bar and the top strip move. A run of several: the
+spinner, the still rings, a finished book's icon appearing without waiting for
+the run, its report opening while another book is read. Cancel during
+"Reading chapters": the run stops within a second or so. Proofread again on a
+book, cancelled: the old report is still there.
+
+## 2026-12-01 — #528: what a held control says during a proofreading run (wording only)
+
+Two more reports from the team, with photographs: opening a book says "Could
+not open book: A proofreading run is in progress...", and the alignment button
+says "Wait for background checking to finish before aligning". Joel asked
+whether these are faults.
+
+**They are the rule, not faults.** `docs/DECISIONS.md` (2026-11-25, #505): "The
+app is read-only while it runs, as during Collection QA." A proofreading run
+sets the same flag a check job does (`collectionStrip`), which holds editing,
+aligning and the checks, and `switchBook` refuses while one is active. The
+engine itself refuses only a check and Collection QA during a run: the rest of
+the hold is the frontend's. What was wrong was the words: "background
+checking" is not what a proofreading run is, and "Could not open book" reads
+as a failure.
+
+**Changed: the words, nothing else** (Joel chose this of two options).
+- `holdWords.ts`: `waitWords` is "A proofreading run is in progress: wait for
+  it or cancel it" while one runs and "Wait for background checking to finish"
+  otherwise. Used by every held control that said the latter: the verse's Edit
+  and Align (the row buttons and the right-click menu), a heading's and an
+  introduction line's Edit, the Review panel's Run Greek Room, Accept and edit
+  and Edit verse, and the cross-verse alignment's refusal.
+- `App.svelte`: a book switch held by a run (proofreading or Collection QA) is
+  now `bookOpenNotice`, shown as its own sentence without "Could not open
+  book:", and it goes when the run ends. A switch that really failed still
+  says "Could not open book:".
+- What is held, and for how long, is exactly as before.
+
+**Not done, by choice: letting people work during a run.** The other option
+was to allow switching books, editing and aligning while a run goes on. It
+would change the decision quoted above, and three things would need checking
+first: a verse edited mid-run gets findings about its older wording;
+`.bridge/collection.json` is rewritten for each finished book with no lock;
+and a run prepares never-opened books at its start, when opening the same book
+could collide. Left for its own issue after #528, if the team wants it.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1596 tests passed (three new, `HoldWords.test.ts`: the words in each
+state, a held Edit saying so and still held, the old words for an ordinary
+check). `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks: no Python or Rust file
+changed, so the sidecars Joel last built are current. The desktop app.
+
+**Not verified, for Joel in the desktop app.** During a run: the hint on a
+verse's Edit and Align, and the line at the top when another book is picked,
+which should not say "Could not open book" and should go when the run ends.
+`App.svelte`'s notice has no test that drives it.
+
+## 2026-12-01 — #528: a proofreading run holds only the books it has still to read
+
+Joel asked whether, with a run on two books, he could open the first one and
+edit and align in it once it was finished. He could not: the whole app was
+read-only until the run ended. He asked for it to be built, on this branch.
+Recorded in `docs/DECISIONS.md` (2026-12-01); it changes one line of the #505
+decision.
+
+**The rule.** A run holds a book from the run's start until that book's
+reading ends: the books waiting and the one being read. A book it has
+finished, and a book that was never in it, can be opened, edited and aligned
+while it goes on. A check job, Collection QA, an AI review and a second run
+still wait for the whole run, on every book.
+
+**The two things to check first, from the reply that proposed this.**
+- *The re-check after a save.* It is `verse.runChecks`, a call and not a job,
+  and the engine refuses it only for Greek Room during Collection QA. A test
+  now edits a verse of a finished book during a run and runs it.
+- *Who writes `.bridge/collection.json`.* The run does, in every book's folder,
+  each time it finishes a book, with no lock. Editing, aligning and opening a
+  book do not. Adding books and relinking Paratext do, and both could already
+  be done beside a run. Not changed; written down as a cost.
+
+**Frontend.**
+- `proofreading.ts`: `proofreadingLockedBooks` (the ids waiting or being read
+  in the run in progress), `isProofreadingLocked`, and
+  `proofreadingHoldsOpenBook` (the open book is one of them).
+- `collectionStrip.ts`: the strip sets `checkingProgress.running`, which is
+  what holds editing and aligning everywhere, only while the open book is
+  held. It lets go the moment the run finishes that book, or another book is
+  opened, without the "Proofreading finished" line, which is for the run's end.
+- `App.svelte`: `switchBook` refuses only a book the run still holds, and the
+  notice names the book and says which books can be opened. While a run goes
+  on and the open book is free, a row shows the run's line and percent with
+  "this book is free to work on" and the run's Cancel; it holds nothing. The
+  Checks menu is disabled for the whole run.
+- `ReviewPanel.svelte`: the three AI review buttons are disabled for the whole
+  run, with the reason as their hint.
+- `holdWords.ts`: the hint on a held control now follows the open book being
+  held, not a run being somewhere, and reads "This book is still to be read by
+  the proofreading run: wait for it or cancel the run".
+- The start dialog's and the card's sentences no longer say that editing and
+  switching books wait until the run ends.
+
+**Engine.**
+- `proofreading_jobs.py`: `unfinished_books()`.
+- `proofreading_service.py`: `proofreading.decide` is refused only for a book
+  the run has still to read (it was refused for the whole run).
+- `bridge_service.py`: `ai.review.start` is refused during a run. Until now the
+  read-only app was all that kept it away.
+- The engine still does not refuse an edit of a held book. It never did: the
+  hold on text has been the frontend's since #505.
+
+**Run and watched.**
+- Engine, the full suite: `pytest -n auto --basetemp=C:/t507/bt528full2`, 6148
+  passed, 12 failed, 4 skipped, 3 xfailed in 11 min 36 s. The twelve are the
+  Stage 3 failures expected on this machine and nothing else.
+- New engine tests: in `tests/service/test_proofreading_protocol.py`, **a run
+  held on its second book while the first is edited, re-checked, and a finding
+  of it rejected and restored; an AI review, a check job, Collection QA and a
+  second run all refused; the run then finishing with the first book's report
+  unchanged**, and a decision refused on a book still being read and taken once
+  it is read. In `tests/jobs/test_proofreading_jobs.py`, the held books at each
+  point of a two-book run.
+- Frontend: `npm run check` 0 errors, 0 warnings; `npm run test` 155 files,
+  1599 tests passed (the strip's tests rewritten for the per-book hold: held
+  while the open book is to be read, let go when it is read while the run goes
+  on, never held for a book outside the run and held again when one in it is
+  opened; the hint's words in each case); `npm run build` passed.
+
+**Not run.** The Rust checks (no Rust file changed), the frozen-sidecar smoke
+test (**the engine changed: rebuild the sidecars**), and the desktop app.
+
+**Not verified, for Joel in the desktop app after `build-sidecars.ps1`.** With
+a run on two books: when the first finishes, open it, edit a verse, save, and
+align a verse; the row at the top says the run goes on and the book is free;
+the second book, still being read, refuses to open and says why; AI review and
+the Checks menu are held; Reject works on the finished book. With the open
+book in the run: it is held as before and released when its reading ends,
+without leaving the editor. `App.svelte`'s part has no test that drives it.
+
+## 2026-12-01 — #528: Accept for the introduction, headings, footnotes and cross-references
+
+Joel, after testing: a finding in the introduction has no Accept; build it,
+and for anything else that needs it. Recorded in `docs/DECISIONS.md`
+(2026-12-01, "for every text that has an editor"). Done on
+`proofread-per-book-528` and merged into `review-panel-restyle-529`, which is
+stacked on it.
+
+**What a proofreading finding can be in:** a verse's words, a footnote, a
+cross-reference, a heading, the introduction (`location`). Until now only the
+first had Accept.
+
+- **Footnote and cross-reference.** A note is part of the verse's stored
+  string (`\f ... \f*`), which is what the verse editor edits. `acceptKind`
+  now sends these down the verse path that was already there: the quoted
+  words are looked for in the stored string, where the note is.
+- **Heading.** `HeadingRow` keeps its editing state to itself, so it is asked,
+  not driven: `lineProposalRequest` names the heading (chapter, the verse it
+  introduces, its place), the row that matches opens its editor with the
+  proposal in and selected, and answers. Which heading is found by the quoted
+  words among the chapter's headings (`chapterHeadings`), not by the verse the
+  reading named, which follows another rule than Bridge's.
+- **Introduction.** `BookIntroduction` is asked the same way: it finds the one
+  line that holds the words, unfolds the introduction if it is folded, opens
+  that line's editor with the proposal in and selected, and brings it into
+  view. It also publishes its lines as stored (`introductionLines`) so the
+  Proofreading tab can tell a proposal that is already in.
+- **The tab** goes to where the text is first (the verse; the heading's
+  chapter; chapter 1 for the introduction), then asks. A request nobody takes
+  within a second and a half is answered "not on screen" and withdrawn.
+- **`proposalState`** reads a heading's and the introduction's state from
+  their own text. For those two it says "applied" or "open", and nothing when
+  it finds neither.
+- **The card** names what Accept opens (the verse, the heading, the
+  introduction line), and the green selection now applies to a one-line field
+  too (`input[data-proofread-proposal]`).
+
+No engine change: the three writers and both #507 editors were there.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1615 tests passed. New: in `proofreadingAccept.test.ts`, which editor
+each kind of finding goes to, a footnote's proposal placed in the stored
+string, a heading asked by its words and not by the reading's verse, no
+guessing between two headings, the introduction's request timing out and
+being withdrawn; in `HeadingRow.test.ts` and `BookIntroduction.test.ts`, the
+editor opened with the proposal in and selected, **the save going through
+`heading.edit` and `book.introduction.edit` with the text the edit started
+from**, words that stand twice or behind a marker, a check in progress,
+another chapter; in the tab's test, Accept on an introduction's finding going
+to chapter 1 and asking. `npm run build` passed.
+
+**Not run.** The engine suite and the Rust checks (no Python or Rust file
+changed, so no sidecar rebuild is needed for this part). The desktop app.
+
+**Not verified, for Joel in the desktop app.** Accept on an Intro finding: the
+introduction unfolds, the right line opens with the proposal selected in
+green, Ctrl+Enter saves it and the card says Applied. The same on a heading
+(Enter saves). A footnote finding: the proposal lands inside the note in the
+verse editor. A finding whose words stand in two lines.
+
+## 2026-12-01 — #528: PR #530 opened, and four fixes from its review
+
+Joel tested the Accept round and asked for a copy of `main`, the pull requests,
+the merge and the release got ready. `copyMain1-12-26` was pushed at `c75a796e`,
+the commit `main` was on. PR #530 (`proofread-per-book-528` into `main`) was
+opened; its first CI run passed (frontend, and the full engine suite in 46
+minutes; no Rust file changed, so that job did not run).
+
+A review bot (CodeAnt) left 14 suggestions on the pull request. Each was read
+against the code. Four were real and are fixed here; the others are listed
+under them with why they were left.
+
+**Fixed.**
+
+- **The verse menu offered an AI review that did nothing.** In a book the
+  proofreading run is not holding, the right-click menu's AI review items were
+  enabled (they follow `checkingProgress.running`, which since the per-book
+  hold is set only for a held book), while `ReviewPanel.startAIReview` returns
+  at once during any run and the engine refuses it. The three items are now
+  disabled while a run goes on and say why. The sentence is one constant,
+  `AI_WAITS` in `holdWords.ts`, used by the Review panel's buttons too.
+- **A book was shown done before its run was recorded.** `proofreading_jobs.py`
+  set the book's state to done and then called `record_run`. The dashboard
+  reads the record again when `completedBooks` rises, so a status poll between
+  the two read a record without the book, and nothing made it look again
+  until the next book finished or the run stopped: a finished book without
+  its report icon. The record is now written first. The book also stays the
+  run's (held) until it is written, which is the right side to err on.
+- **Accept counted words that overlap themselves as one place** ("aa" in
+  "aaa"). `occurrences` now steps one character at a time, so such words are
+  two places and nothing is put in.
+- **`CLAUDE.md` said a finding has "no stored status and no decision"** in the
+  sentence before it describes Reject, which stores one. Reworded.
+
+**Read and left, each for a reason.**
+
+- *"Applied" for a heading or the introduction can be shown when the
+  proposal's words stand anywhere in those lines.* Known and written down as a
+  cost in the 2026-12-01 Accept decision.
+- *Accept on an introduction finding while the introduction is still being
+  read answers "not on screen".* Rare (the lines are read when the book
+  opens), and the answer is a sentence on the card; a second click works.
+- *A cancelled run's usage does not include the request that was abandoned.*
+  By design of the fast cancel: the request ends after the job has; its usage
+  is still counted once in the lifetime totals (`count_new`).
+- *The dashboard's row icon could start a second run before the first start
+  returns.* The engine refuses a second run; the reviewer sees that message.
+- *A finding on verse "3a" where the chapter holds "3-4" lands on the
+  chapter's first verse.* True: `resolveVerse` (`goTo.ts`) resolves a typed
+  number into a bridge, not a lettered id. It is Go to's function too, so it
+  is not changed here. The reading and Bridge take their verse ids from the
+  same USFM, so the two should rarely differ; no report in hand has the case.
+- *A Review panel shown in its own window does not re-read the report when a
+  run ends.* True: a separate window has its own stores, and the main
+  window's polling does not reach it. The tab reads the report again when it
+  is opened or the book changes. Left as a known limit.
+- *Text contrast of the warning, severity and rejected colours.* These are the
+  app's colour tokens, used on every page; changing them is a design pass of
+  its own, not this pull request's.
+
+**Run and watched.** `npm run check`: 0 errors, 0 warnings. `npm run test`: 155
+files, 1617 tests passed (two new: the menu during a run, overlapping words).
+`npm run build` passed. Engine: `tests/jobs/test_proofreading_jobs.py` and
+`tests/service/test_proofreading_protocol.py`, 34 passed (two new: the record
+before the state, and a record that fails); every engine test matching
+"proofread", 78 passed. The full engine suite runs in CI on the push.
+
+**Not run.** The full engine suite locally; the Rust checks; the desktop app.
+None of the four fixes has been seen in the app.

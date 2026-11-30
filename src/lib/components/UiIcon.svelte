@@ -39,6 +39,8 @@
     // (start a run), and a page with a line and a tick (its report).
     proofread: "M4 6h16M4 11h11M4 16h6M13.5 17l2.5 2.5 5-6",
     proofreadReport: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5ZM14 3v5h5M9 12h4M9 16.5l1.8 1.8 4-4.3",
+    // #528: a sheet of rows and columns, the toolkit's workbook for a book.
+    workbook: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14",
     rebuild: "M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M18.5 2v4h-4M5.5 22v-4h4",
     addBooks: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5ZM14 3v5h5M12 11v6M9 14h6",
     back: "m12 5-7 7 7 7M5 12h15",
