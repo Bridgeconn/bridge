@@ -29814,3 +29814,30 @@ were older than the commits that made them:
    proofreading run is using the AI.
 5. One of the team's real projects, installed over 0.27.0, opens with its work
    kept.
+
+## 2026-12-01 — Release 0.28.0: `ci.yml` on main is green, after one re-run of the latency gate
+
+**Run and watched.** The four `ci.yml` runs on `main` finished: the #530 merge
+(`d4a8d1b5`: frontend and the full engine suite), the #531 merge (`10fb0839`:
+frontend), the bump commit the tag is on (`e653cbc`: frontend, Rust and the
+full engine suite) and the build-log commit after it (docs only).
+
+**One failure, re-run once.** Run 46524974108 on `e653cbc` failed in its engine
+job. The suite itself passed (6151 passed, 2 skipped, 3 xfailed); what failed
+was the step after it, the Language QA foreground latency gate, on the
+script's hard ceiling `assert max(latencies) < 250`: one `ping` of about 190
+took 267 ms, and five others took 5 to 33 ms where the rest took under 1 ms.
+The suite on that runner took 1:27:40, against 45 to 55 minutes on every other
+run of the week. The engine job was re-run without any change and passed:
+6151 passed in 53:27, ping max 49 ms, both human-label gates passed.
+
+**Believed, not shown.** That it was the runner. What supports it: the same
+gate passed on `d4a8d1b5`, and the only engine files that differ between that
+commit and the tagged one are three version strings. What does not: one green
+re-run is one sample.
+
+**Found beside the work, not changed.** The gate's p95 budget was given a
+CI-only value in #189 (300 ms), but the single-worst-ping ceiling in
+`scripts/benchmark_language_qa.py` is still a fixed 250 ms on CI as well, so
+one stalled sample on a slow runner fails the whole engine job after an hour
+and a half. Reported to Joel; no issue filed.
