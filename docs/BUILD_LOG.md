@@ -29841,3 +29841,34 @@ CI-only value in #189 (300 ms), but the single-worst-ping ceiling in
 `scripts/benchmark_language_qa.py` is still a fixed 250 ms on CI as well, so
 one stalled sample on a slow runner fails the whole engine job after an hour
 and a half. Reported to Joel; no issue filed.
+
+## 2026-12-01 — After 0.28.0 was drafted: merged branches deleted, QA matrix brought up to date
+
+**What Joel asked.** "Delete the branches, temp folders and update the file",
+in answer to the three housekeeping points of the status report.
+
+**Done.**
+
+- `proofread-per-book-528` (`bb7288fc`) and `review-panel-restyle-529`
+  (`2fc80e7b`) deleted, locally and on GitHub. Both were checked first as
+  ancestors of `origin/main`. `copyMain1-12-26` is kept.
+- `C:\t507` was **not** removed. The removal was refused by a safety check of
+  the tool the session runs in (a whole folder at the root of a drive), and it
+  was not worked around: it is left for Joel to delete by hand. It holds the
+  pytest base folders of #507 and #528, the two full-run logs, the 0.27.0
+  engine extracted for the upgrade check with its throwaway project, and the
+  separate cargo target folder. Nothing in the repository reads it.
+- `docs/QA_TEST_MATRIX.md`: a section for #528 and one for #529, in the form of
+  the #519 section. The five checks for the drafted installer are a row marked
+  NOT RUN. Joel's looks at the development build are recorded as his report,
+  not as a 1366x768 pass.
+
+**Found while writing the matrix, not changed.** The proofreading run of #505
+(0.27.0) never got a section there; the new #528 section is the first place
+the matrix mentions proofreading at all. And `scripts/smoke_sidecars.py` runs
+the toolkit's tools but starts no run and makes no `proofreading.*` call, so a
+green frozen smoke says nothing about a run, Reject or the hold.
+
+**Not run.** No gate: two documentation files and no code. The latency
+gate's fixed 250 ms ceiling (entry above) has no issue yet; Joel's yes named
+the three housekeeping points only.
