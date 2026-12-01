@@ -29872,3 +29872,39 @@ green frozen smoke says nothing about a run, Reject or the hold.
 **Not run.** No gate: two documentation files and no code. The latency
 gate's fixed 250 ms ceiling (entry above) has no issue yet; Joel's yes named
 the three housekeeping points only.
+
+## 2026-12-01 — Release 0.28.0 published
+
+**What happened.** Joel deleted `C:\t507` himself, rebuilt the sidecars from
+`main` (the pair of 2026-11-30 was older than the last three engine changes),
+ran the app with `npm run tauri dev` and reported "tested and working fine",
+then said the release could go out. Asked who should press Publish, he chose
+that it be done for him: a departure from 0.27.0, which he published himself,
+and from the standing habit that a draft is published by a person. It was
+published on his answer, 2026-12-01 08:47 UTC, as the latest release, with the
+notes and the seven files of the draft.
+
+**Seen in the desktop app, by Joel's account.** He was given four things to
+look at on the rebuilt development build: the bar moving inside a one-book
+run, a cancel that answers at once, a finished book's report, editing and
+Reject while a second book is still read, and AI review greyed out during a
+run in the Review panel and the verse menu. He reported the whole as working;
+which of the four he walked through one by one was not said. The fifth, one
+of the team's real projects installed over 0.27.0, needs the installer and
+was not reported. The approval of the project head was not stated in the
+session either: the choice to publish was Joel's.
+
+**Still running when this was written.** Publishing started `release.yml` a
+second time (run 46610150469, the `release: published` entry point). It builds
+the same commit again and replaces the release's files with `--clobber`, so
+the files on the page afterwards are a second build of the same code.
+
+**Carried forward.** The proofreading findings are unvalidated (#505). The
+decisions taken for the team on #528 (Accept, Reject with workbench v14, the
+per-book hold, Accept beyond a verse's words) have now shipped before the
+maintainer's review, as the three of 0.27.0 did. A project opened by 0.28.0
+cannot be opened by 0.27.0 again. The Windows updater is not configured, so
+installed copies do not update themselves: each person installs 0.28.0 by
+hand. `docs/QA_TEST_MATRIX.md`'s "Installed Windows, 0.28.0" row stays NOT
+RUN. Bridge has not been run on a real macOS or Linux desktop by the
+developers.
