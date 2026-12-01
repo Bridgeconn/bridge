@@ -29908,3 +29908,16 @@ installed copies do not update themselves: each person installs 0.28.0 by
 hand. `docs/QA_TEST_MATRIX.md`'s "Installed Windows, 0.28.0" row stays NOT
 RUN. Bridge has not been run on a real macOS or Linux desktop by the
 developers.
+
+## 2026-12-01 — Release 0.28.0: the rebuild that publishing started passed
+
+**Run and watched.** `release.yml` run 46610150469 (the `release: published`
+entry point) finished in nine minutes with all four jobs green. The smoke
+test's closing line was read in the Windows, macOS and Linux logs, with the
+proofreading toolkit's ten tool calls (Windows 9.80 s, macOS 7.13 s, Linux
+5.71 s) and the Rust tests (23 on Windows, 21 on each of the others). The
+release's seven files were replaced between 08:55 and 08:56 UTC, so what is
+on the page now is this second build of the tagged commit. `ci.yml` is green
+on `main` up to `dd334c2`.
+
+**Not done.** Nobody has downloaded and installed one of these files yet.
