@@ -579,8 +579,8 @@ workflow's frozen smoke test (first passed 2026-11-26); a whole run never has.
 The editor's top bar has a **Print preview** button between Export project and
 Settings (`printPreview.*`, #532 and #533, DECISIONS 2026-12-03, Joel for the
 team, for the maintainer to look at): the open book as printed pages, with a
-choice of columns, page size, font, hyphenation (with what is drawn at a
-break), letter spacing, footnotes, cross-references, page numbers, verse
+choice of columns, page size, font, text size, hyphenation (with what is drawn
+at a break), letter spacing, footnotes, cross-references, page numbers, verse
 numbers and drop-cap chapters, and a PDF to save. The pages
 are set by Typst with Bible Glyph's marker styles (`engine/print_templates/`,
 Bridge-owned code like the proofreading toolkit; read its `NOTICE.md` before

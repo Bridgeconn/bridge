@@ -30255,3 +30255,46 @@ the code.
 **Run.** Svelte 0 errors and 0 warnings; Vitest 1,655 passed in 159 files
 (four new cases in the dialog's tests); production build. No Rust and no
 Python file changed.
+
+## 2026-12-04 — Print preview: a searchable font list, and the text's size (#532, #533)
+
+**What Joel asked for**, with three screenshots, while testing: the font
+dropdown "looks old type" and cannot be searched; make it a modern, standard,
+searchable one. The fonts he added were listed under the dropdown with a
+remove icon; put them inside it, in "Added by you", with the remove icon
+there. And "an option like font increase", like a PDF reader's zoom in, in a
+way that fits the options on the left.
+
+**What was built.**
+- `PrintFontPicker.svelte`, in place of the browser's `<select>`: a button
+  that shows the chosen font and opens a list with a search box, shaped like
+  the top bar's book picker. Automatic first, then Bundled with Bridge, Added
+  by you, On this computer. Typing filters by name (and by file name for an
+  added font); a group with nothing found is not named. Arrow keys, Home, End,
+  Enter and Escape work; Escape closes the list and not the dialog. A press
+  outside, a scroll of the panel behind, or a change of window size closes it.
+- An added font has its Remove in its own row of the list. The row of chips
+  under the dropdown is gone. Removing does not close the list.
+- **Size**, under the font: smaller, the size, larger. The size is the body
+  text's, in points: 6 to 16 in half points, 9 by default. Pressing the size
+  itself goes back to 9. Engine option `fontSize`, handed to the page styles
+  as `text_size`; `bridge_layout.typ` had 9pt written in, and everything else
+  in the styles is relative to it.
+- "Font increase" was read as the size of the printed text, not a zoom of the
+  preview's pages: it was asked for among the options, which all change the
+  print. A zoom of the pages on screen is not built.
+
+**Run and watched.**
+- Engine: `tests/print_preview` and the protocol tests, 72 passed (a compile
+  at 7, 9 and 12.5 points gives fewer, the same and more pages; the option
+  reaches the typesetter; 40, "12" and true are refused). Three Python files
+  changed, so the full suite was not run again.
+- Frontend: Svelte 0 errors and 0 warnings; Vitest 1,660 passed in 159 files;
+  production build.
+- Frozen: the three sidecars rebuilt; `smoke_sidecars.py` passed.
+
+**Not verified.** Nothing on screen: where the list opens (under the button,
+or above it when there is no room), that it is not clipped by the panel or
+the dialog, its look in the dark theme, the stepper's size beside the other
+controls, and pages at 6 and at 16 points. The limits 6 and 16 are a first
+guess, not a printer's.

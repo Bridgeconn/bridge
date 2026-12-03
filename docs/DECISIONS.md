@@ -2340,6 +2340,7 @@ the team; for the maintainer to look at.
 | Not broken | Headings, titles, the running head, centred and right-aligned paragraphs. |
 | Default | Hyphenation is on. The remembered options moved to a new key, so a reviewer who had it off (because it was refused) gets it on. |
 | Letter spacing | A second switch, off by default: a justified line may stretch a little between letters (Typst's `justification-limits`, -0.01em to 0.03em). Refused for scripts written under a head line and for joined scripts (hi, mr, ne, sa, bn, as, pa, ur, ar, fa). |
+| Text size | The body text's size in points, 6 to 16 in half points, 9 by default (the size the page styles were written at). Headings, notes and verse numbers are set relative to it and scale with it. Asked for by Joel on 2026-12-04; "text size" was left undecided on 2026-12-03. |
 | The print editor | Not on `main`. The whole trial is one commit on a local branch, `printEditor`. |
 
 **Why by rule, and not Glyph's way.** Glyph hyphenates Indic text with a Typst

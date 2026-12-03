@@ -13,7 +13,7 @@ import PrintPreviewDialog from "../PrintPreviewDialog.svelte";
 import type { PrintPreviewFonts, PrintPreviewSnapshot } from "../../types/printPreview";
 
 const OPTIONS = {
-  columns: 1, paper: "a4", font: "", hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
+  columns: 1, paper: "a4", font: "", fontSize: 9, hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
   footnotes: true, crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
 } as const;
 
@@ -72,11 +72,90 @@ describe("PrintPreviewDialog (#533)", () => {
     for (const label of ["Hyphenation", "Letter spacing", "Footnotes", "Cross-references", "Page numbers", "Verse numbers", "Drop-cap chapters"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
-    const font = screen.getByLabelText("Font") as HTMLSelectElement;
-    await waitFor(() => expect(within(font).getByRole("option", { name: "Automatic (Noto Serif Tamil)" })).toBeInTheDocument());
-    for (const group of ["Bundled with Bridge", "On this computer"]) {
-      expect(within(font).getByRole("group", { name: group })).toBeInTheDocument();
-    }
+    // The font: a button that shows the choice and opens a list in three groups.
+    const font = screen.getByLabelText("Font");
+    await waitFor(() => expect(font).toHaveTextContent("Automatic (Noto Serif Tamil)"));
+    await fireEvent.click(font);
+    const list = screen.getByRole("listbox", { name: "Fonts" });
+    expect(within(list).getByRole("option", { name: "Automatic (Noto Serif Tamil)" })).toHaveAttribute("aria-selected", "true");
+    for (const group of ["Bundled with Bridge", "On this computer"]) expect(within(list).getByText(group)).toBeInTheDocument();
+    expect(within(list).getAllByRole("option").map((option) => option.textContent?.trim())).toEqual([
+      "Automatic (Noto Serif Tamil)", "Gentium Plus", "Libertinus Serif", "Noto Serif Tamil", "Nirmala UI",
+    ]);
+    // The text's size: smaller, the size itself, larger.
+    const size = screen.getByRole("group", { name: "Size" });
+    expect(within(size).getByRole("button", { name: "Text size 9 pt" })).toBeDisabled();
+    expect(within(size).getByRole("button", { name: "Smaller text" })).toBeEnabled();
+    expect(within(size).getByRole("button", { name: "Larger text" })).toBeEnabled();
+  });
+
+  it("finds a font by typing, and chooses it with the keyboard or a click", async () => {
+    mount();
+    await screen.findByText("Page 1 of 6");
+    const font = screen.getByLabelText("Font");
+    await fireEvent.click(font);
+    const search = screen.getByRole("combobox", { name: "Search fonts" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await fireEvent.input(search, { target: { value: "  SERIF " } });
+    const list = screen.getByRole("listbox", { name: "Fonts" });
+    expect(within(list).getAllByRole("option").map((option) => option.textContent?.trim())).toEqual([
+      "Automatic (Noto Serif Tamil)", "Libertinus Serif", "Noto Serif Tamil",
+    ]);
+    // A group with nothing found in it is not named.
+    expect(within(list).queryByText("On this computer")).toBeNull();
+    await fireEvent.keyDown(search, { key: "ArrowDown" });
+    await fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.queryByRole("listbox", { name: "Fonts" })).toBeNull();
+    expect(font).toHaveTextContent("Libertinus Serif");
+    expect(font).toHaveFocus();
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, font: "Libertinus Serif" }));
+
+    await fireEvent.click(font);
+    await fireEvent.input(screen.getByRole("combobox", { name: "Search fonts" }), { target: { value: "zzz" } });
+    expect(screen.getByText("No font matches “zzz”.")).toBeInTheDocument();
+    await fireEvent.input(screen.getByRole("combobox", { name: "Search fonts" }), { target: { value: "nirmala" } });
+    await fireEvent.click(screen.getByRole("option", { name: "Nirmala UI" }));
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, font: "Nirmala UI" }));
+  });
+
+  it("closes the font list on Escape and leaves the dialog open", async () => {
+    const onClose = vi.fn();
+    mount(onClose);
+    await screen.findByText("Page 1 of 6");
+    await fireEvent.click(screen.getByLabelText("Font"));
+    await fireEvent.keyDown(screen.getByRole("combobox", { name: "Search fonts" }), { key: "Escape" });
+    expect(screen.queryByRole("listbox", { name: "Fonts" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // A press outside the list closes it too.
+    await fireEvent.click(screen.getByLabelText("Font"));
+    await fireEvent.pointerDown(screen.getByRole("button", { name: /Refresh/ }));
+    expect(screen.queryByRole("listbox", { name: "Fonts" })).toBeNull();
+  });
+
+  it("makes the text larger and smaller by half a point, and goes back to nine", async () => {
+    mount();
+    await screen.findByText("Page 1 of 6");
+    await fireEvent.click(screen.getByRole("button", { name: "Larger text" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Larger text" }));
+    expect(screen.getByRole("button", { name: "Text size 10 pt" })).toBeEnabled();
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, fontSize: 10 }));
+    expect(JSON.parse(localStorage.getItem("bridge.printPreview.options.v2:collection-1") ?? "{}").fontSize).toBe(10);
+    await fireEvent.click(screen.getByRole("button", { name: "Text size 10 pt" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Smaller text" }));
+    expect(screen.getByRole("button", { name: "Text size 8.5 pt" })).toBeInTheDocument();
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, fontSize: 8.5 }));
+  });
+
+  it("stops at the smallest and the largest size", async () => {
+    localStorage.setItem("bridge.printPreview.options.v2:collection-1", JSON.stringify({ fontSize: 16 }));
+    const view = mount();
+    await screen.findByText("Page 1 of 6");
+    expect(screen.getByRole("button", { name: "Larger text" })).toBeDisabled();
+    view.unmount();
+    localStorage.setItem("bridge.printPreview.options.v2:collection-1", JSON.stringify({ fontSize: 6 }));
+    mount();
+    await screen.findByText("Page 1 of 6");
+    expect(screen.getByRole("button", { name: "Smaller text" })).toBeDisabled();
   });
 
   it("sets the pages again after a change, once, and remembers the choice", async () => {
@@ -293,13 +372,21 @@ describe("PrintPreviewDialog (#533)", () => {
     await waitFor(() => expect(api.printPreviewAddFont).toHaveBeenCalledWith("C:/fonts/MyFace.ttf"));
     expect(await screen.findByText("Added My Face.")).toBeInTheDocument();
     await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, font: "My Face" }));
-    const added = screen.getByRole("list", { name: "Fonts you added" });
-    expect(within(added).getByText("My Face")).toBeInTheDocument();
+    // The added font is in the list, in its own group, with its Remove in its row; nothing is listed under the button.
+    expect(screen.queryByRole("list", { name: "Fonts you added" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove My Face" })).toBeNull();
+    await fireEvent.click(screen.getByLabelText("Font"));
+    const list = screen.getByRole("listbox", { name: "Fonts" });
+    expect(within(list).getByText("Added by you")).toBeInTheDocument();
+    const row = within(list).getByRole("option", { name: /My Face/ });
+    expect(row).toHaveAttribute("aria-selected", "true");
 
     api.printPreviewRemoveFont.mockResolvedValue({ removed: true, file: "MyFace.ttf" });
     api.printPreviewFonts.mockResolvedValue(FONTS);
-    await fireEvent.click(screen.getByRole("button", { name: "Remove My Face" }));
+    await fireEvent.click(within(row).getByRole("button", { name: "Remove My Face" }));
     await waitFor(() => expect(api.printPreviewRemoveFont).toHaveBeenCalledWith("MyFace.ttf"));
+    // Removing is not choosing: the list stays open, and the row goes when the fonts are listed again.
+    await waitFor(() => expect(within(screen.getByRole("listbox", { name: "Fonts" })).queryByRole("option", { name: /My Face/ })).toBeNull());
     // The removed font was the one in use: the preview goes back to Automatic.
     await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, font: "" }));
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import {
-  PRINT_PREVIEW_DEFAULTS, loadPrintPreviewOptions, noticeLine, pageWindow, savePrintPreviewOptions, svgUrl,
+  PRINT_PREVIEW_DEFAULTS, loadPrintPreviewOptions, noticeLine, pageWindow, savePrintPreviewOptions, stepFontSize, svgUrl,
 } from "../printPreview";
 
 describe("print preview options (#533)", () => {
@@ -18,6 +18,18 @@ describe("print preview options (#533)", () => {
     expect(loadPrintPreviewOptions("a")).toEqual(PRINT_PREVIEW_DEFAULTS);
     localStorage.setItem("bridge.printPreview.options.v2:a", "not json");
     expect(loadPrintPreviewOptions("a")).toEqual(PRINT_PREVIEW_DEFAULTS);
+  });
+
+  it("keeps a text size the engine takes, in half points, and steps inside the limits", () => {
+    expect(PRINT_PREVIEW_DEFAULTS.fontSize).toBe(9);
+    for (const [stored, kept] of [[11, 11], [10.3, 10.5], [5, 9], [40, 9], ["12", 9]] as const) {
+      localStorage.setItem("bridge.printPreview.options.v2:a", JSON.stringify({ fontSize: stored }));
+      expect(loadPrintPreviewOptions("a").fontSize, String(stored)).toBe(kept);
+    }
+    expect(stepFontSize(9, 1)).toBe(9.5);
+    expect(stepFontSize(9, -1)).toBe(8.5);
+    expect(stepFontSize(16, 1)).toBe(16);
+    expect(stepFontSize(6, -1)).toBe(6);
   });
 });
 

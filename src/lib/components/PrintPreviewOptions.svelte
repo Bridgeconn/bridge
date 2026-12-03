@@ -3,8 +3,11 @@
    *  It only reports what the reviewer chose; the dialog sets the pages
    *  again. Explanations are in the hints, not on the panel. */
   import UiIcon from "./UiIcon.svelte";
+  import PrintFontPicker from "./PrintFontPicker.svelte";
   import { tooltip } from "../tooltip";
-  import { PRINT_PREVIEW_NEVER_SHOWN, PRINT_PREVIEW_SWITCHES, noticeLine } from "../printPreview";
+  import {
+    PRINT_FONT_SIZE, PRINT_PREVIEW_NEVER_SHOWN, PRINT_PREVIEW_SWITCHES, noticeLine, stepFontSize,
+  } from "../printPreview";
   import type { PrintPreviewFonts, PrintPreviewNotice, PrintPreviewOptions } from "../types/printPreview";
 
   export let options: PrintPreviewOptions;
@@ -21,8 +24,7 @@
 
   const FONT_HINT = "A chosen font is embedded in the saved PDF: add only fonts you have the right to use. Characters a font does not have are set in the automatic one.";
 
-  $: addedFamilies = Array.from(new Set((fonts?.added ?? []).map((font) => font.family).filter(Boolean)));
-  $: knownFonts = new Set([...(fonts?.bundled ?? []), ...addedFamilies, ...(fonts?.system ?? [])]);
+  $: sizeLabel = `${options.fontSize.toLocaleString()} pt`;
 </script>
 
 <div class="options">
@@ -52,44 +54,26 @@
     <h3><label for="print-preview-font">Font</label>
       <span class="info" use:tooltip={FONT_HINT} aria-label={FONT_HINT} role="img"><UiIcon name="info" /></span></h3>
     <div class="font-row">
-      <select id="print-preview-font" class="font" value={options.font}
-        on:change={(event) => onChange({ font: event.currentTarget.value })}>
-        <option value="">Automatic{fonts?.automatic.family ? ` (${fonts.automatic.family})` : ""}</option>
-        {#if options.font && !knownFonts.has(options.font)}<option value={options.font}>{options.font}</option>{/if}
-        {#if fonts?.bundled.length}
-          <optgroup label="Bundled with Bridge">
-            {#each fonts.bundled as family (family)}<option value={family}>{family}</option>{/each}
-          </optgroup>
-        {/if}
-        {#if addedFamilies.length}
-          <optgroup label="Added by you">
-            {#each addedFamilies as family (family)}<option value={family}>{family}</option>{/each}
-          </optgroup>
-        {/if}
-        {#if fonts?.system.length}
-          <optgroup label="On this computer">
-            {#each fonts.system as family (family)}<option value={family}>{family}</option>{/each}
-          </optgroup>
-        {/if}
-      </select>
+      <PrintFontPicker value={options.font} {fonts} busy={fontBusy}
+        onChange={(family) => onChange({ font: family })} onRemove={onRemoveFont} />
       <button type="button" class="ui-icon-btn small add-font" disabled={fontBusy} aria-label="Add font"
         use:tooltip={"Add a .ttf or .otf font file, kept on this computer for every project"}
         on:click={onAddFont}><UiIcon name="plus" /></button>
     </div>
     {#if fonts?.loading}<p class="quiet" role="status">Listing the fonts on this computer…</p>{/if}
     {#if fonts?.error}<p class="quiet warn">{fonts.error}</p>{/if}
-    {#if fonts?.added.length}
-      <ul class="chips" aria-label="Fonts you added">
-        {#each fonts.added as font (font.file)}
-          <li>
-            <span class="chip-name" title={font.file}>{font.family || font.file}</span>
-            <button type="button" disabled={fontBusy} aria-label={`Remove ${font.family || font.file}`}
-              use:tooltip={`Remove ${font.file} from this computer's fonts`}
-              on:click={() => onRemoveFont(font.file, font.family)}><UiIcon name="close" /></button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    <div class="row">
+      <span class="label" id="pp-font-size">Size</span>
+      <div class="stepper" role="group" aria-labelledby="pp-font-size">
+        <button type="button" aria-label="Smaller text" disabled={options.fontSize <= PRINT_FONT_SIZE.min}
+          use:tooltip={"Smaller text"} on:click={() => onChange({ fontSize: stepFontSize(options.fontSize, -1) })}>−</button>
+        <button type="button" class="size" aria-label={`Text size ${sizeLabel}`} disabled={options.fontSize === PRINT_FONT_SIZE.standard}
+          use:tooltip={options.fontSize === PRINT_FONT_SIZE.standard ? "The size of the body text, in points" : `Back to ${PRINT_FONT_SIZE.standard} pt`}
+          on:click={() => onChange({ fontSize: PRINT_FONT_SIZE.standard })}>{sizeLabel}</button>
+        <button type="button" aria-label="Larger text" disabled={options.fontSize >= PRINT_FONT_SIZE.max}
+          use:tooltip={"Larger text"} on:click={() => onChange({ fontSize: stepFontSize(options.fontSize, 1) })}>+</button>
+      </div>
+    </div>
   </section>
 
   <section>
@@ -150,14 +134,15 @@
   .segmented button.on { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(25, 35, 55, .16); }
   .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .font-row { display: flex; align-items: center; gap: 6px; }
-  .font { flex: 1; min-width: 0; min-height: 30px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-2xs); }
-  .add-font { border: 1px solid var(--border-strong); }
-  .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-  .chips li { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-3xs); color: var(--text); }
-  .chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chips button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-2); cursor: pointer; }
-  .chips button:hover:not(:disabled) { background: var(--danger-bg); color: var(--danger); }
-  .chips button :global(svg) { width: 11px; height: 11px; }
+  .add-font { flex: none; border: 1px solid var(--border-strong); }
+  /* Smaller, the size, larger: one control, like the two-way ones above. */
+  .stepper { display: inline-flex; align-items: center; padding: 2px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
+  .stepper button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-sm); line-height: 1; cursor: pointer; transition: background .15s, color .15s; }
+  .stepper button:hover:not(:disabled) { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(25, 35, 55, .16); }
+  .stepper button:disabled { opacity: .4; cursor: not-allowed; }
+  .stepper button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .stepper button.size { width: auto; min-width: 52px; padding: 0 4px; color: var(--text); font-size: var(--fs-3xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stepper button.size:disabled { opacity: 1; cursor: default; }
   /* A row with its name on the left and a switch on the right. */
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: var(--fs-2xs); color: var(--text); cursor: pointer; }
   .switch.off { color: var(--text-3); cursor: not-allowed; }
@@ -173,5 +158,5 @@
   summary { font-size: var(--fs-3xs); font-weight: 650; color: var(--text-2); text-transform: uppercase; letter-spacing: .05em; cursor: pointer; }
   details[open] summary { margin-bottom: 6px; }
   details ul { margin: 0 0 6px; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-3xs); color: var(--text); line-height: 1.45; }
-  @media (prefers-reduced-motion: reduce) { .segmented button, .switch input, .switch input::after { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .segmented button, .stepper button, .switch input, .switch input::after { transition: none; } }
 </style>

@@ -3,8 +3,17 @@
  *  per project in localStorage, best effort, like the editor's layout. */
 import type { PrintPreviewNotice, PrintPreviewOptions, PrintPreviewSnapshot } from "./types/printPreview";
 
+/** The body text's size in points: what the engine takes (print_preview_service.py). */
+export const PRINT_FONT_SIZE = { min: 6, max: 16, step: 0.5, standard: 9 } as const;
+
+/** One step smaller (-1) or larger (1), kept inside what the engine takes. */
+export function stepFontSize(size: number, direction: -1 | 1): number {
+  const next = Math.round((size + direction * PRINT_FONT_SIZE.step) / PRINT_FONT_SIZE.step) * PRINT_FONT_SIZE.step;
+  return Math.min(PRINT_FONT_SIZE.max, Math.max(PRINT_FONT_SIZE.min, next));
+}
+
 export const PRINT_PREVIEW_DEFAULTS: PrintPreviewOptions = {
-  columns: 1, paper: "a4", font: "", hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
+  columns: 1, paper: "a4", font: "", fontSize: PRINT_FONT_SIZE.standard, hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
   footnotes: true, crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
 };
 
@@ -31,6 +40,9 @@ function clean(value: unknown): PrintPreviewOptions {
   if (saved.columns === 1 || saved.columns === 2) options.columns = saved.columns;
   if (saved.paper === "a4" || saved.paper === "letter") options.paper = saved.paper;
   if (typeof saved.font === "string" && saved.font.length <= 120 && !saved.font.includes("|")) options.font = saved.font;
+  if (typeof saved.fontSize === "number" && saved.fontSize >= PRINT_FONT_SIZE.min && saved.fontSize <= PRINT_FONT_SIZE.max) {
+    options.fontSize = Math.round(saved.fontSize / PRINT_FONT_SIZE.step) * PRINT_FONT_SIZE.step;
+  }
   if (saved.hyphenMark === "hyphen" || saved.hyphenMark === "none") options.hyphenMark = saved.hyphenMark;
   for (const { key } of PRINT_PREVIEW_SWITCHES) {
     if (typeof saved[key] === "boolean") (options[key] as boolean) = saved[key] as boolean;

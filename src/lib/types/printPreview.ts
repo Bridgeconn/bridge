@@ -9,6 +9,8 @@ export interface PrintPreviewOptions {
   paper: PrintPreviewPaper;
   /** A font family, or "" for the bundled face of the project's language. */
   font: string;
+  /** The body text's size in points; everything else on the page scales with it. */
+  fontSize: number;
   hyphenation: boolean;
   /** What is drawn where a word is broken at a line's end. */
   hyphenMark: "hyphen" | "none";

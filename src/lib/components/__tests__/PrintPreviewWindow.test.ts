@@ -28,7 +28,7 @@ import PrintPreviewWindow from "../PrintPreviewWindow.svelte";
 import type { PrintPreviewSnapshot } from "../../types/printPreview";
 
 const OPTIONS = {
-  columns: 1, paper: "a4", font: "", hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
+  columns: 1, paper: "a4", font: "", fontSize: 9, hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
   footnotes: true, crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
 } as const;
 
