@@ -30298,3 +30298,41 @@ or above it when there is no room), that it is not clipped by the panel or
 the dialog, its look in the dark theme, the stepper's size beside the other
 controls, and pages at 6 and at 16 points. The limits 6 and 16 are a first
 guess, not a printer's.
+
+## 2026-12-04 — Print preview merged (PR #534); release 0.29.0: version bumped
+
+**Approval.** Joel tested the preview, its own window, the font list and the
+text size in the development app and said: "tested and working fine, you can
+merge and make the release". The release is to be drafted for the team to
+test; publishing it is his, after their approval. The maintainer is on leave:
+the two print preview decisions (DECISIONS 2026-12-03 and 2026-12-04) ship in
+a draft before his review.
+
+**Merged.** PR #534, `print-preview` into `main`, merge commit `c4f52217`, ten
+commits. `ci.yml` on the last of them (`c0ad3d41`) was green before the merge:
+engine, frontend, rust. Three runs on earlier commits of the branch were
+cancelled so that one could start; they had queued one behind another.
+
+**What 0.29.0 holds since 0.28.0.** #532 and #533: the print preview of the
+open book, its options, the syllable word breaks, fonts with a searchable
+list, the text's size, Save as PDF, and the preview in a window of its own.
+The print editor is not in it (local branch `printEditor`).
+
+**No upgrade check this time.** `git diff v0.28.0 main` on the three
+repositories, `tc_project.py` and `project_import.py` is empty: no schema
+bump, no store moved, nothing about a project on disk changed. A project
+opened by 0.29.0 opens in 0.28.0 again.
+
+**Version.** 0.28.0 to 0.29.0 in the same nine files as the 0.28.0 release
+commit (`e653cbcd`).
+
+**Run on the bumped tree.** `tests/service/test_version_consistency.py` (6
+passed); `npm run check` (0 errors, 0 warnings); `npm run test` (159 files,
+1,660 passed); `npm run build`; `cargo check` and `cargo test` (23 passed) in
+a target folder of its own.
+
+**Not run.** The full engine suite on the bumped tree: a change of version
+strings. It ran on GitHub for `c0ad3d41` and runs again for this commit.
+
+**To say in the release notes.** The installer grows by about 40 MB (the
+typesetter and the print fonts). No "update together" warning is needed.
