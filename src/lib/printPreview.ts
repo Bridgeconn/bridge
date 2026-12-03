@@ -4,13 +4,14 @@
 import type { PrintPreviewNotice, PrintPreviewOptions, PrintPreviewSnapshot } from "./types/printPreview";
 
 export const PRINT_PREVIEW_DEFAULTS: PrintPreviewOptions = {
-  columns: 1, paper: "a4", font: "", hyphenation: false, footnotes: true,
-  crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
+  columns: 1, paper: "a4", font: "", hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
+  footnotes: true, crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
 };
 
 /** The on/off options, in the order the dialog lists them. */
 export const PRINT_PREVIEW_SWITCHES: { key: keyof PrintPreviewOptions; label: string; hint: string }[] = [
-  { key: "hyphenation", label: "Hyphenation", hint: "Break long words at the end of a line" },
+  { key: "hyphenation", label: "Hyphenation", hint: "Break a long word between two syllables at the end of a line, so the gaps between words stay even" },
+  { key: "letterSpacing", label: "Letter spacing", hint: "Let a justified line stretch a little between letters too, not only between words" },
   { key: "footnotes", label: "Footnotes", hint: "Notes at the foot of the page, with their callers in the text" },
   { key: "crossrefs", label: "Cross-references", hint: "References at the foot of the page" },
   { key: "pageNumbers", label: "Page numbers", hint: "The number in the running head" },
@@ -21,7 +22,8 @@ export const PRINT_PREVIEW_SWITCHES: { key: keyof PrintPreviewOptions; label: st
 /** What the stored text cannot tell a preview, so it cannot even be counted. */
 export const PRINT_PREVIEW_NEVER_SHOWN = "Sidebars and chapter labels (\\cl, \\cd, \\cp) are not in the text Bridge keeps, so a preview never shows them.";
 
-const STORAGE_PREFIX = "bridge.printPreview.options.v1:";
+// v2: Hyphenation is on unless turned off (it works for Indic scripts now).
+const STORAGE_PREFIX = "bridge.printPreview.options.v2:";
 
 function clean(value: unknown): PrintPreviewOptions {
   const saved = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
@@ -29,6 +31,7 @@ function clean(value: unknown): PrintPreviewOptions {
   if (saved.columns === 1 || saved.columns === 2) options.columns = saved.columns;
   if (saved.paper === "a4" || saved.paper === "letter") options.paper = saved.paper;
   if (typeof saved.font === "string" && saved.font.length <= 120 && !saved.font.includes("|")) options.font = saved.font;
+  if (saved.hyphenMark === "hyphen" || saved.hyphenMark === "none") options.hyphenMark = saved.hyphenMark;
   for (const { key } of PRINT_PREVIEW_SWITCHES) {
     if (typeof saved[key] === "boolean") (options[key] as boolean) = saved[key] as boolean;
   }
@@ -46,6 +49,17 @@ export function loadPrintPreviewOptions(projectKey: string): PrintPreviewOptions
 
 export function savePrintPreviewOptions(projectKey: string, options: PrintPreviewOptions): void {
   try { localStorage.setItem(STORAGE_PREFIX + projectKey, JSON.stringify(options)); } catch { /* this session only */ }
+}
+
+const PANEL_KEY = "bridge.printPreview.optionsPanel.v1";
+
+/** Whether the options panel is shown. Shown unless the reviewer hid it. */
+export function loadPrintPreviewPanel(): boolean {
+  try { return localStorage.getItem(PANEL_KEY) !== "hidden"; } catch { return true; }
+}
+
+export function savePrintPreviewPanel(shown: boolean): void {
+  try { localStorage.setItem(PANEL_KEY, shown ? "shown" : "hidden"); } catch { /* this session only */ }
 }
 
 /** Everything the preview left out or drew more simply, most frequent first:

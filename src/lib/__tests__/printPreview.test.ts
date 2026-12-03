@@ -14,9 +14,9 @@ describe("print preview options (#533)", () => {
   });
 
   it("ignores stored values it does not know", () => {
-    localStorage.setItem("bridge.printPreview.options.v1:a", JSON.stringify({ columns: 3, paper: "a5", footnotes: "no", font: "A|B" }));
+    localStorage.setItem("bridge.printPreview.options.v2:a", JSON.stringify({ columns: 3, paper: "a5", footnotes: "no", font: "A|B" }));
     expect(loadPrintPreviewOptions("a")).toEqual(PRINT_PREVIEW_DEFAULTS);
-    localStorage.setItem("bridge.printPreview.options.v1:a", "not json");
+    localStorage.setItem("bridge.printPreview.options.v2:a", "not json");
     expect(loadPrintPreviewOptions("a")).toEqual(PRINT_PREVIEW_DEFAULTS);
   });
 });

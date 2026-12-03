@@ -13,8 +13,8 @@ import PrintPreviewDialog from "../PrintPreviewDialog.svelte";
 import type { PrintPreviewFonts, PrintPreviewSnapshot } from "../../types/printPreview";
 
 const OPTIONS = {
-  columns: 1, paper: "a4", font: "", hyphenation: false, footnotes: true,
-  crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
+  columns: 1, paper: "a4", font: "", hyphenation: true, hyphenMark: "hyphen", letterSpacing: false,
+  footnotes: true, crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
 } as const;
 
 function snap(overrides: Partial<PrintPreviewSnapshot> = {}): PrintPreviewSnapshot {
@@ -32,8 +32,8 @@ const FONTS: PrintPreviewFonts = {
   bundled: ["Gentium Plus", "Libertinus Serif", "Noto Serif Tamil"], added: [], system: ["Nirmala UI"],
 };
 
-function mount(onClose = vi.fn()) {
-  return render(PrintPreviewDialog, { props: { bookId: "php", bookName: "Philippians", projectKey: "collection-1", onClose } });
+function mount(onClose = vi.fn(), extra: Record<string, unknown> = {}) {
+  return render(PrintPreviewDialog, { props: { bookId: "php", bookName: "Philippians", projectKey: "collection-1", onClose, ...extra } });
 }
 
 describe("PrintPreviewDialog (#533)", () => {
@@ -51,7 +51,7 @@ describe("PrintPreviewDialog (#533)", () => {
   afterEach(() => vi.useRealTimers());
 
   it("sets the open book with the remembered options and shows its pages", async () => {
-    localStorage.setItem("bridge.printPreview.options.v1:collection-1", JSON.stringify({ columns: 2, paper: "letter", dropCaps: false }));
+    localStorage.setItem("bridge.printPreview.options.v2:collection-1", JSON.stringify({ columns: 2, paper: "letter", dropCaps: false }));
     api.printPreviewStart.mockResolvedValue(snap({ options: { ...OPTIONS, columns: 2, paper: "letter", dropCaps: false } }));
     mount();
     await waitFor(() => expect(api.printPreviewStart).toHaveBeenCalledWith({ ...OPTIONS, columns: 2, paper: "letter", dropCaps: false }));
@@ -69,7 +69,7 @@ describe("PrintPreviewDialog (#533)", () => {
     mount();
     await screen.findByText("Page 1 of 6");
     for (const name of ["Single", "Double", "A4", "Letter"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    for (const label of ["Hyphenation", "Footnotes", "Cross-references", "Page numbers", "Verse numbers", "Drop-cap chapters"]) {
+    for (const label of ["Hyphenation", "Letter spacing", "Footnotes", "Cross-references", "Page numbers", "Verse numbers", "Drop-cap chapters"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
     const font = screen.getByLabelText("Font") as HTMLSelectElement;
@@ -89,7 +89,7 @@ describe("PrintPreviewDialog (#533)", () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(api.printPreviewStart).toHaveBeenCalledTimes(2);
     expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, columns: 2, footnotes: false });
-    expect(JSON.parse(localStorage.getItem("bridge.printPreview.options.v1:collection-1") ?? "{}")).toMatchObject({
+    expect(JSON.parse(localStorage.getItem("bridge.printPreview.options.v2:collection-1") ?? "{}")).toMatchObject({
       columns: 2, footnotes: false,
     });
   });
@@ -105,11 +105,47 @@ describe("PrintPreviewDialog (#533)", () => {
   });
 
   it("greys an option the project's language cannot have and says why", async () => {
-    api.printPreviewStart.mockResolvedValue(snap({ unavailable: { hyphenation: "Hyphenation patterns for this project's language are not bundled with Bridge yet." } }));
+    api.printPreviewStart.mockResolvedValue(snap({
+      options: { ...OPTIONS, hyphenation: false },
+      unavailable: { hyphenation: "Bridge has no word-breaking rule for this project's language." },
+    }));
     mount();
     await screen.findByText("Page 1 of 6");
     expect(screen.getByLabelText("Hyphenation")).toBeDisabled();
-    expect(screen.getByText(/not bundled with Bridge yet/)).toBeInTheDocument();
+    // The reason is the row's hint, not a paragraph on the panel.
+    expect(screen.getByLabelText("Hyphenation").closest("label")).toHaveAttribute("title", expect.stringContaining("no word-breaking rule"));
+    // With no breaks to mark there is nothing to choose a mark for.
+    expect(screen.queryByRole("group", { name: "At a break" })).toBeNull();
+  });
+
+  it("does not remember as the reviewer's choice a switch the engine turned off", async () => {
+    api.printPreviewStart.mockResolvedValue(snap({
+      options: { ...OPTIONS, hyphenation: false },
+      unavailable: { hyphenation: "Bridge has no word-breaking rule for this project's language." },
+    }));
+    mount();
+    await screen.findByText("Page 1 of 6");
+    // Another option is changed: what is kept, and what is asked for next, still has hyphenation on.
+    await fireEvent.click(screen.getByRole("button", { name: "Double" }));
+    expect(JSON.parse(localStorage.getItem("bridge.printPreview.options.v2:collection-1") ?? "{}").hyphenation).toBe(true);
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenCalledTimes(2));
+    expect(api.printPreviewStart.mock.calls[1][0]).toMatchObject({ columns: 2, hyphenation: true });
+  });
+
+  it("chooses what is drawn where a word is broken", async () => {
+    mount();
+    await screen.findByText("Page 1 of 6");
+    const marks = screen.getByRole("group", { name: "At a break" });
+    expect(within(marks).getByRole("button", { name: "Hyphen" })).toHaveAttribute("aria-pressed", "true");
+    vi.useFakeTimers();
+    await fireEvent.click(within(marks).getByRole("button", { name: "Nothing" }));
+    await fireEvent.click(screen.getByLabelText("Letter spacing"));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, hyphenMark: "none", letterSpacing: true });
+    vi.useRealTimers();
+    // Hyphenation off: no mark to choose.
+    await fireEvent.click(screen.getByLabelText("Hyphenation"));
+    expect(screen.queryByRole("group", { name: "At a break" })).toBeNull();
   });
 
   it("lists what the preview left out, and what a preview never shows", async () => {
@@ -122,6 +158,31 @@ describe("PrintPreviewDialog (#533)", () => {
     expect(await within(section).findByText("Table rows are shown as plain lines, with no columns. (3 times, first at 7:12)")).toBeInTheDocument();
     expect(within(section).getByText("The page layout did not fully settle. (2 times)")).toBeInTheDocument();
     expect(within(section).getByText(/Sidebars and chapter labels/)).toBeInTheDocument();
+  });
+
+  it("hides the options for a wider look at the pages, and remembers that", async () => {
+    const view = mount();
+    await screen.findByText("Page 1 of 6");
+    expect(screen.getByRole("complementary", { name: "Print preview options" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "Hide options" }));
+    expect(screen.queryByRole("complementary", { name: "Print preview options" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Page 1" })).toBeInTheDocument();
+    // Hiding the panel is not a change to the pages.
+    expect(api.printPreviewStart).toHaveBeenCalledTimes(1);
+    view.unmount();
+    mount();
+    await screen.findByText("Page 1 of 6");
+    expect(screen.queryByRole("complementary", { name: "Print preview options" })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Show options" }));
+    expect(screen.getByLabelText("Footnotes")).toBeInTheDocument();
+  });
+
+  it("offers the preview and its PDF, and no way into an editor", async () => {
+    mount();
+    await screen.findByText("Page 1 of 6");
+    const names = screen.getAllByRole("button").map((button) => button.textContent?.trim());
+    expect(names).toEqual(expect.arrayContaining(["Refresh", "Save as PDF"]));
+    expect(screen.queryByRole("button", { name: /editor/i })).toBeNull();
   });
 
   it("saves the PDF of the pages on screen where the reviewer says", async () => {

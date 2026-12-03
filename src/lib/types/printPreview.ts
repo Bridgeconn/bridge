@@ -10,6 +10,10 @@ export interface PrintPreviewOptions {
   /** A font family, or "" for the bundled face of the project's language. */
   font: string;
   hyphenation: boolean;
+  /** What is drawn where a word is broken at a line's end. */
+  hyphenMark: "hyphen" | "none";
+  /** Let a justified line stretch a little between letters as well as between words. */
+  letterSpacing: boolean;
   footnotes: boolean;
   crossrefs: boolean;
   pageNumbers: boolean;
