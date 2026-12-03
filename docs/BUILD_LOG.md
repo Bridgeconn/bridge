@@ -30165,3 +30165,52 @@ full Vitest run was not repeated after this one change.
   whitespace collapse in `_Builder._runs`).
 - Glyph's `no` style drops its content and its `is` is a future keyword; both
   are already worked around in `bridge_layout.typ`.
+
+## 2026-12-04 — Print preview: a window of its own (#533)
+
+**What Joel asked for.** While testing the dialog: "can we have option to open
+this dialog or popup window in a separate window. currently it feel like small
+window also if user can open it in a separate then they can move to a separate
+monitor also." He said to do it on the same branch and to note it on the
+existing issue, with no new issue.
+
+**What was built.** A button in the dialog's header, "Move to separate
+window", beside Save as PDF. It closes the dialog and shows the preview in a
+Tauri window, `print-preview`, declared hidden like the alignment window and
+only revealed. The window is the dialog's own component with `windowed` set:
+no overlay, no Close of its own (the window's bar closes it), Escape does
+nothing. No engine change and no new RPC.
+
+- The engine keeps one preview in hand, so the preview is in the dialog or in
+  the window, never both. While it is in the window, the top bar's Print
+  preview button brings the window forward and does not open the dialog.
+- The window shows the book the main window has open. When another book is
+  opened it sets that book's pages; when the project is closed it closes.
+- Closing the window hides it, stops a preview still being set, and hands the
+  preview back to the dialog. Its size and place are remembered by the window
+  state plugin, as for the other windows.
+- Files: `src-tauri/src/print_preview_window.rs`, the window in
+  `tauri.conf.json`, `capabilities/print-preview.json`, `print-preview.html`,
+  `src/printPreview.ts`, `src/lib/printPreviewWindow.ts`,
+  `PrintPreviewWindow.svelte`, the dialog's `windowed`, `onOpenWindow` and
+  `openWindowError`, and `App.svelte`.
+
+**Run and watched.** Svelte 0 errors and 0 warnings. Vitest 1,651 passed in
+159 files (the window's page, the main window's side of it, the dialog's two
+new cases, the declared windows). Production build, with `print-preview.html`.
+`cargo check` and `cargo test` (23 passed) in a target folder of its own. No
+Python file changed, so the engine suite and the sidecars were not run again.
+
+**Not verified.** Nothing on screen. Tests cannot show a second window, so
+all of this is for Joel in the desktop app: the button and its tooltip; the
+window opens in front with the pages; resize, maximize and a second monitor;
+the pages use the width; Save as PDF and Add font from the window (their
+native dialogs open over it); the top bar's button brings the window forward;
+switching book in the main window sets the new book in the window; closing
+the project closes the window; closing the window and opening the preview
+again gives the dialog; the window's size and place after a restart. macOS
+and Linux not run.
+
+**Known.** If the main window's page is reloaded while the preview window is
+open (development only), the main window forgets the preview is there, and
+the dialog can be opened beside it; the two then replace each other's pages.

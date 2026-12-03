@@ -617,7 +617,16 @@ touching it). What makes it safe is what it does not do:
 Engine: `print_preview_service.py` (what the engine offers, and the fonts),
 `print_preview_jobs.py` (one preview at a time; a new one replaces the one in
 hand and ends its process), `print_preview_main.py` (the helper's program);
-UI: `PrintPreviewDialog.svelte`, `src/lib/printPreview.ts`. Pages reach the
+UI: `PrintPreviewDialog.svelte`, `src/lib/printPreview.ts`. Since 2026-12-04
+(Joel) the dialog has a "Move to separate window" button: the same preview in a
+Tauri window of its own (`print-preview`, `PrintPreviewWindow.svelte`,
+`src/lib/printPreviewWindow.ts`, `src-tauri/src/print_preview_window.rs`), to
+make it large or put it on a second monitor. It is the dialog's component with
+`windowed`, over the same engine and the same `printPreview.*` calls: no new
+RPC, no second session. The engine keeps one preview in hand, so the preview is
+in the dialog or in the window, never both (`printPreviewDetached`); while it is
+in the window the top bar's button brings the window forward, and the window
+follows the main window to another book and closes when none is open. Pages reach the
 dialog as SVG through `printPreview.page`, a page at a time, so the shell needs
 no file permission; the SVG is glyph outlines, so the app needs no font to show
 it. The PDF is made in the same layout run as the pages and `savePdf` only

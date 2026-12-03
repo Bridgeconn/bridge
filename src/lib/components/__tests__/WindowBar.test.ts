@@ -60,17 +60,18 @@ describe("the separate windows' title bar", () => {
     // One declared window per side panel, the added reference tabs among them
     // (#519): a panel with no declared window could not be shown separately.
     expect(SIDE_PANEL_ORDER).toEqual(["source", "reference", "reference2", "reference3", "reference4", "paratext", "review"]);
-    expect(separate.map((entry) => entry.label)).toEqual(["review-queue", "alignment", ...SIDE_PANEL_ORDER.map((id) => `panel-${id}`)]);
+    // The print preview's window (#533) is declared after the alignment window.
+    expect(separate.map((entry) => entry.label)).toEqual(["review-queue", "alignment", "print-preview", ...SIDE_PANEL_ORDER.map((id) => `panel-${id}`)]);
     for (const entry of separate) expect(entry.decorations, entry.label).toBe(false);
     const capability = JSON.parse(read("src-tauri/capabilities/main-window-controls.json")) as { windows: string[]; permissions: string[] };
-    expect(capability.windows).toEqual(expect.arrayContaining(["main", "alignment", "review-queue", "panel-*"]));
+    expect(capability.windows).toEqual(expect.arrayContaining(["main", "alignment", "review-queue", "print-preview", "panel-*"]));
     expect(capability.permissions).toEqual(expect.arrayContaining([
       "core:window:allow-start-dragging", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-is-maximized",
     ]));
   });
 
   it("each window page draws the bar", () => {
-    for (const file of ["AlignmentWindow", "PanelWindow", "ReviewQueueWindow"]) {
+    for (const file of ["AlignmentWindow", "PanelWindow", "ReviewQueueWindow", "PrintPreviewWindow"]) {
       expect(read(`src/lib/components/${file}.svelte`), file).toContain("<WindowBar ");
     }
   });

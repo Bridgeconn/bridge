@@ -6,7 +6,11 @@
    *  font that is added is kept for this computer.
    *
    *  A preview is a job. Starting one replaces the one in hand, so an option
-   *  changed twice quickly costs one compile, not two. */
+   *  changed twice quickly costs one compile, not two.
+   *
+   *  The same preview fills a window of its own (`windowed`,
+   *  PrintPreviewWindow.svelte): no overlay, no Close of its own, and Escape
+   *  does nothing, because the window's bar closes it. */
   import { onMount } from "svelte";
   import { bridge } from "../api/bridgeClient";
   import UiIcon from "./UiIcon.svelte";
@@ -21,6 +25,13 @@
   /** What the remembered options are kept under: the project, not the book. */
   export let projectKey = "";
   export let onClose: () => void;
+  /** Move the preview to a window of its own. Absent where there is no such
+   *  window (the browser-only dev server) and in that window itself. */
+  export let onOpenWindow: (() => void) | null = null;
+  /** Why that window could not be shown, when it could not. */
+  export let openWindowError = "";
+  /** True in the preview's own window: it fills the window. */
+  export let windowed = false;
 
   const POLL_MS = 400;
   const FONTS_POLL_MS = 1000;
@@ -46,7 +57,7 @@
 
   let openedFrom: Element | null = null;
   onMount(() => {
-    openedFrom = document.activeElement;
+    openedFrom = windowed ? null : document.activeElement;
     void render();
     void loadFonts();
     return () => {
@@ -184,6 +195,7 @@
   }
 
   function onWindowKeydown(event: KeyboardEvent): void {
+    if (windowed) return;
     if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); }
   }
 
@@ -201,8 +213,8 @@
 
 <svelte:window on:keydown={onWindowKeydown} />
 
-<div class="overlay">
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="print-preview-title">
+<div class="overlay" class:windowed>
+  <div class="dialog" role={windowed ? "region" : "dialog"} aria-modal={windowed ? undefined : "true"} aria-labelledby="print-preview-title">
     <header class="top">
       <button type="button" class="ui-icon-btn" aria-label={panelOpen ? "Hide options" : "Show options"} aria-pressed={panelOpen}
         use:tooltip={panelOpen ? "Hide the options" : "Show the options"} on:click={togglePanel}><UiIcon name="sidebar" /></button>
@@ -215,11 +227,16 @@
           on:click={() => render()}><UiIcon name="resetLayout" />Refresh</button>
         <button type="button" class="ui-btn quiet" disabled={!ready || saving || busy}
           use:tooltip={"Save these pages as a PDF file"} on:click={savePdf}><UiIcon name="export" />Save as PDF</button>
-        <button type="button" class="ui-icon-btn" aria-label="Close" on:click={onClose}><UiIcon name="close" /></button>
+        {#if onOpenWindow && !windowed}
+          <button type="button" class="ui-icon-btn" aria-label="Move to separate window"
+            use:tooltip={"Move the preview to a separate window: make it larger, or put it on another monitor"}
+            on:click={onOpenWindow}><UiIcon name="detach" /></button>
+        {/if}
+        {#if !windowed}<button type="button" class="ui-icon-btn" aria-label="Close" on:click={onClose}><UiIcon name="close" /></button>{/if}
       </div>
     </header>
 
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if error || openWindowError}<p class="error" role="alert">{error || openWindowError}</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
     <div class="body" class:wide={!panelOpen}>
@@ -262,6 +279,9 @@
 <style>
   .overlay { position: fixed; inset: 0; background: rgba(15, 20, 26, 0.45); display: flex; align-items: center; justify-content: center; z-index: var(--z-dialog); }
   .dialog { width: min(1180px, calc(100% - 32px)); height: min(820px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; border-radius: 14px; background: var(--surface); box-shadow: 0 16px 40px rgba(25, 35, 55, .25); }
+  /* In its own window: the whole window, under the window's bar. */
+  .overlay.windowed { position: static; flex: 1; min-height: 0; background: none; display: flex; align-items: stretch; }
+  .overlay.windowed .dialog { width: 100%; height: auto; flex: 1; min-height: 0; border-radius: 0; box-shadow: none; padding: 12px 16px; }
   .top { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
   .heading { flex: 1; min-width: 0; }
   h2 { margin: 0; font-size: var(--fs-lg); color: var(--text); overflow-wrap: anywhere; }

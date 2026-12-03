@@ -81,6 +81,7 @@ mod tests {
         for (name, source) in [
             ("review_window.rs", include_str!("review_window.rs")),
             ("alignment_window.rs", include_str!("alignment_window.rs")),
+            ("print_preview_window.rs", include_str!("print_preview_window.rs")),
             ("panel_window.rs", include_str!("panel_window.rs")),
         ] {
             let commands = source.split("pub fn close_with_main").next().unwrap();

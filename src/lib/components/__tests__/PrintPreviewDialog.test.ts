@@ -177,6 +177,38 @@ describe("PrintPreviewDialog (#533)", () => {
     expect(screen.getByLabelText("Footnotes")).toBeInTheDocument();
   });
 
+  it("moves to a separate window where there is one, and says why when it cannot", async () => {
+    const onOpenWindow = vi.fn();
+    const view = mount(vi.fn(), { onOpenWindow });
+    await screen.findByText("Page 1 of 6");
+    await fireEvent.click(screen.getByRole("button", { name: "Move to separate window" }));
+    expect(onOpenWindow).toHaveBeenCalledOnce();
+    view.unmount();
+    // The browser-only page has no such window.
+    const plain = mount();
+    await screen.findByText("Page 1 of 6");
+    expect(screen.queryByRole("button", { name: "Move to separate window" })).toBeNull();
+    plain.unmount();
+    mount(vi.fn(), { onOpenWindow, openWindowError: "The print preview window is unavailable. Restart Bridge." });
+    expect(await screen.findByRole("alert")).toHaveTextContent("print preview window is unavailable");
+  });
+
+  it("fills its own window: no dialog, no Close of its own, and Escape leaves it open", async () => {
+    const onClose = vi.fn();
+    mount(onClose, { windowed: true, onOpenWindow: vi.fn() });
+    await screen.findByText("Page 1 of 6");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Print preview · Philippians" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move to separate window" })).toBeNull();
+    // Everything else is the dialog's.
+    expect(screen.getByRole("button", { name: /Refresh/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save as PDF/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Footnotes")).toBeInTheDocument();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("offers the preview and its PDF, and no way into an editor", async () => {
     mount();
     await screen.findByText("Page 1 of 6");
