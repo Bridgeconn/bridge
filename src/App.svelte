@@ -48,6 +48,11 @@
   import { resetReviewState } from "./lib/reviewStores";
   import SettingsModal from "./lib/components/SettingsModal.svelte";
   import ExportModal from "./lib/components/ExportModal.svelte";
+  import PrintPreviewDialog from "./lib/components/PrintPreviewDialog.svelte";
+  import {
+    followPrintPreviewWindow, hostPrintPreviewWindow, openPrintPreviewWindow, printPreviewDesktop, printPreviewDetached,
+    type PrintPreviewContext,
+  } from "./lib/printPreviewWindow";
   import ProjectDashboard from "./lib/components/ProjectDashboard.svelte";
   import StartupScreen from "./lib/components/StartupScreen.svelte";
   import UserPicker from "./lib/components/UserPicker.svelte";
@@ -64,7 +69,7 @@
   import {
     project, currentChapter, chapterVerseNums, verseTexts, verseDisplay, headingsByVerse, paraOpenersByVerse, findingsByVerse, historyCountByVerse,
     checkStatusByVerse, alignmentStatusByVerse, loadedChapters, selectedVerse, selectedVerseSet, checkingProgress, approvedCount, verseNums,
-    verseKey, settingsOpen, exportOpen, bookApprovedSummary, resetBookState, reviewerMode,
+    verseKey, settingsOpen, exportOpen, printPreviewOpen, bookApprovedSummary, resetBookState, reviewerMode,
     aiCheckReviewsByVerse, engineLog, appendEngineLog, navigationStatus,
     bookAssignments, localUserId, checkGroupsByVerse, checkRunRequest, type CheckStatus,
   } from "./lib/stores";
@@ -1734,6 +1739,42 @@
   // Export is enabled only once every chapter in the whole book has been
   // loaded AND fully approved — not just the currently visible one.
   $: bookSummary = bookApprovedSummary();
+  // #533: a preview belongs to the open book; with no project there is none to show.
+  $: if ($project === null && $printPreviewOpen) printPreviewOpen.set(false);
+  // #533: the preview can be moved to a window of its own. The engine has one
+  // preview in hand at a time, so it is in the dialog or in that window, never
+  // in both: while it is in the window, the top bar's button brings the window
+  // forward, and the window is told when another book is opened or none is.
+  onMount(() => {
+    if (!printPreviewDesktop()) return;
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void hostPrintPreviewWindow().then((fn) => { if (gone) fn(); else stop = fn; }).catch(console.error);
+    return () => { gone = true; stop?.(); };
+  });
+  let printPreviewWindowError = "";
+  function printPreviewContext(open: NonNullable<typeof $project>): PrintPreviewContext {
+    return {
+      path: open.path, bookId: open.bookId, bookName: open.bookName,
+      projectKey: open.collectionId || open.projectId || open.path,
+    };
+  }
+  async function movePrintPreviewToWindow(): Promise<void> {
+    if (!$project) return;
+    printPreviewWindowError = "";
+    try {
+      await openPrintPreviewWindow(printPreviewContext($project));
+      printPreviewOpen.set(false);
+    } catch (e) {
+      printPreviewWindowError = e instanceof Error ? e.message : String(e);
+    }
+  }
+  function showPrintPreview(): void {
+    printPreviewWindowError = "";
+    if ($printPreviewDetached && $project) void movePrintPreviewToWindow();
+    else printPreviewOpen.set(true);
+  }
+  $: if ($printPreviewDetached) void followPrintPreviewWindow($project ? printPreviewContext($project) : null).catch(console.error);
   $: allApproved =
     $project !== null &&
     bookSummary.totalChapters > 0 &&
@@ -1818,6 +1859,7 @@
     onGoToDashboard={openDashboard}
     onOpenSettings={() => openSettings("ai")}
     onExport={() => exportOpen.set(true)} exportDisabled={$project === null}
+    onPrintPreview={showPrintPreview} printPreviewDisabled={$project === null}
     onOpenConnections={() => openSettings("connections")}
     bookSwitching={Boolean(openingBook)}
     onBookChange={switchBook}
@@ -2135,6 +2177,15 @@
 
   {#if $exportOpen}
     <ExportModal reviewComplete={allApproved} onClose={() => exportOpen.set(false)} />
+  {/if}
+  {#if $printPreviewOpen && $project}
+    <!-- Another book is another preview: its pages must not stand under the new book's name. -->
+    {#key $project.path}
+      <PrintPreviewDialog bookId={$project.bookId} bookName={$project.bookName}
+        projectKey={$project.collectionId || $project.projectId || $project.path}
+        onOpenWindow={printPreviewDesktop() ? movePrintPreviewToWindow : null} openWindowError={printPreviewWindowError}
+        onClose={() => printPreviewOpen.set(false)} />
+    {/key}
   {/if}
 
   {#if dropError}

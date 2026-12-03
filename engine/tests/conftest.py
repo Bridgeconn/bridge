@@ -68,6 +68,9 @@ _FILE_MARKERS = {
     # #505: one process per toolkit tool call, about a dozen a book.
     "test_proofreading_tools.py": ("subprocess", "slow"),
     "test_proofreading_protocol.py": ("subprocess", "slow"),
+    # #532: one helper process per compile (about half a second each).
+    "test_print_compile.py": ("subprocess",),
+    "test_print_preview_protocol.py": ("subprocess",),
 }
 
 

@@ -38,7 +38,7 @@ describe("stacking layers (#288, #444)", () => {
     for (const [name, selector] of [
       ["SettingsModal", ".modal-overlay"], ["ExportModal", ".modal-overlay"], ["DiagnosticsPanel", ".modal-overlay"],
       ["AlignmentModal", ".overlay"], ["CrossVerseAlignmentModal", ".overlay"], ["CorrectionReviewPanel", ".confirm-backdrop"],
-      ["AssignmentsDialog", ".overlay"], ["ParatextReviewQueue", ".rq-backdrop"],
+      ["AssignmentsDialog", ".overlay"], ["ParatextReviewQueue", ".rq-backdrop"], ["PrintPreviewDialog", ".overlay"],
     ]) {
       expect(rule(component(name), selector), `${name} ${selector}`).toContain("z-index: var(--z-dialog)");
     }
@@ -81,6 +81,7 @@ describe("stacking layers (#288, #444)", () => {
       "ScopeConfirmDialog", "OccurrencesPopup", "VerseNotesPopup", "FindingContextMenu", "FlagPopover",
       "VerseHistoryPopover", "ScopeNotice", "VerseList", "CheckMenu", "ProjectReportScreen", "ImportScreen",
       "LanguageQaPanel", "SidePanel", "AssignmentsDialog", "StartupScreen", "UserPicker", "ParatextReviewQueue",
+      "PrintPreviewDialog",
     ]) {
       const literals = [...component(name).matchAll(/z-index:\s*(\d+)/g)].map((m) => Number(m[1]));
       for (const value of literals) expect(value, `${name} z-index: ${value}`).toBeLessThan(10);

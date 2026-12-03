@@ -141,6 +141,22 @@ pub async fn pick_json_file(app: tauri::AppHandle) -> Result<Option<String>, Str
         .map_err(|e| format!("file picker cancelled unexpectedly: {e}"))
 }
 
+/// A font file to add for print preview (#532). Typst reads TrueType and
+/// OpenType files and collections of them; it does not read WOFF or WOFF2, so
+/// those are not offered. The engine copies the chosen file; this only names it.
+#[tauri::command]
+pub async fn pick_font_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Fonts", &["ttf", "otf", "ttc", "otc"])
+        .pick_file(move |file| {
+            let _ = tx.send(file.map(|f| f.to_string()));
+        });
+    rx.await
+        .map_err(|e| format!("file picker cancelled unexpectedly: {e}"))
+}
+
 #[tauri::command]
 pub async fn pick_save_path(
     app: tauri::AppHandle,

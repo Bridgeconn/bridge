@@ -346,7 +346,7 @@ jobs:
           triple="$(rustc -vV | sed -n 's/^host: //p')"
           case "$triple" in *windows*) ext=".exe" ;; *) ext="" ;; esac
           mkdir -p src-tauri/binaries
-          for name in bridge-engine bridge-usfm-checker; do
+          for name in bridge-engine bridge-usfm-checker bridge-print-preview; do
             echo 'CI stub, never executed' > "src-tauri/binaries/${name}-${triple}${ext}"
           done
           cp -r engine/resources src-tauri/resources

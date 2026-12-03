@@ -230,11 +230,11 @@ jobs:
       - name: Sign Windows sidecars before packaging
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING_ENABLED == 'true'
         run: |
-          ./scripts/sign-windows.ps1 -Path @('engine/dist/bridge-engine.exe', 'engine/dist/bridge-usfm-checker.exe')
+          ./scripts/sign-windows.ps1 -Path @('engine/dist/bridge-engine.exe', 'engine/dist/bridge-usfm-checker.exe', 'engine/dist/bridge-print-preview.exe')
           if (-not $?) { throw 'Sidecar signing failed' }
           $triple = ((rustc -vV | Select-String '^host:').Line -replace '^host:\s*', '').Trim()
           if (-not $triple) { throw 'Could not determine the sidecar target triple' }
-          foreach ($name in @('bridge-engine', 'bridge-usfm-checker')) {
+          foreach ($name in @('bridge-engine', 'bridge-usfm-checker', 'bridge-print-preview')) {
             Copy-Item -LiteralPath "engine/dist/$name.exe" -Destination "src-tauri/binaries/$name-$triple.exe" -Force
           }
 
@@ -309,7 +309,7 @@ jobs:
           trap 'hdiutil detach "$mount" -quiet || true' EXIT
           app=$(ls -d "$mount"/*.app | head -n 1)
           codesign --verify --deep --strict --verbose=2 "$app"
-          for bin in "$app"/Contents/MacOS/bridge-engine* "$app"/Contents/MacOS/bridge-usfm-checker*; do
+          for bin in "$app"/Contents/MacOS/bridge-engine* "$app"/Contents/MacOS/bridge-usfm-checker* "$app"/Contents/MacOS/bridge-print-preview*; do
             echo "== $bin"
             codesign -dv "$bin"
           done
@@ -349,7 +349,7 @@ jobs:
         env:
           BUNDLE_PATHS: ${{ steps.bundles.outputs.paths }}
         run: |
-          $files = @('src-tauri/target/release/translationcore-ai-bridge.exe', 'src-tauri/target/release/bridge-engine.exe', 'src-tauri/target/release/bridge-usfm-checker.exe')
+          $files = @('src-tauri/target/release/translationcore-ai-bridge.exe', 'src-tauri/target/release/bridge-engine.exe', 'src-tauri/target/release/bridge-usfm-checker.exe', 'src-tauri/target/release/bridge-print-preview.exe')
           $files += @($env:BUNDLE_PATHS -split "`r?`n" | Where-Object { $_.Trim() -ne '' })
           $signed = $env:WINDOWS_SIGNING_ENABLED -eq 'true'
           ./scripts/check-windows-release.ps1 -Path $files -ReportPath "$env:RUNNER_TEMP/windows-security-report.json" -RequireSignature:$signed
@@ -365,7 +365,7 @@ jobs:
         env:
           BUNDLE_PATHS: ${{ steps.bundles.outputs.paths }}
         run: |
-          $files = @('src-tauri/target/release/translationcore-ai-bridge.exe', 'src-tauri/target/release/bridge-engine.exe', 'src-tauri/target/release/bridge-usfm-checker.exe')
+          $files = @('src-tauri/target/release/translationcore-ai-bridge.exe', 'src-tauri/target/release/bridge-engine.exe', 'src-tauri/target/release/bridge-usfm-checker.exe', 'src-tauri/target/release/bridge-print-preview.exe')
           $files += @($env:BUNDLE_PATHS -split "`r?`n" | Where-Object { $_.Trim() -ne '' })
           $signed = $env:WINDOWS_SIGNING_ENABLED -eq 'true'
           ./scripts/check-windows-release.ps1 -VerifyOnly -Path $files -ReportPath "$env:RUNNER_TEMP/windows-security-report.json" -RequireSignature:$signed
@@ -436,7 +436,7 @@ jobs:
           # own argument ("no matches found for `U`", tag run 38235008945).
           $paths = @($env:BUNDLE_PATHS -split "`r?`n" | Where-Object { $_.Trim() -ne "" })
           if ($IsWindows) {
-            $files = @('src-tauri/target/release/translationcore-ai-bridge.exe', 'src-tauri/target/release/bridge-engine.exe', 'src-tauri/target/release/bridge-usfm-checker.exe') + $paths
+            $files = @('src-tauri/target/release/translationcore-ai-bridge.exe', 'src-tauri/target/release/bridge-engine.exe', 'src-tauri/target/release/bridge-usfm-checker.exe', 'src-tauri/target/release/bridge-print-preview.exe') + $paths
             ./scripts/check-windows-release.ps1 -VerifyOnly -Path $files -ReportPath "$env:RUNNER_TEMP/windows-security-report.json" -RequireSignature:($env:WINDOWS_SIGNING_ENABLED -eq 'true')
           }
           gh release upload $env:RELEASE_TAG @paths $env:CHECKSUM_PATH --repo ${{ github.repository }} --clobber

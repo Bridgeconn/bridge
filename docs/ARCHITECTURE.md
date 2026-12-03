@@ -44,6 +44,7 @@ flowchart LR
     ENG --> GR
   end
   GR -- "subprocess" --> USFMX["bridge-usfm-checker.exe<br/>vendored 4k-line Greek Room script"]
+  ENG -- "subprocess, per preview" --> PPX["bridge-print-preview.exe<br/>the Typst compiler (#532)"]
   TC -. "optional, human-invoked" .-> AI["ai_client.py<br/>OpenAI Responses API"]
   TC -. "optional" .-> PT["Paratext<br/>named pipe, notes XML, C# plugin"]
   TC -. "optional" .-> LG["Logos<br/>PowerShell helper"]
@@ -77,6 +78,31 @@ stages. See `SIMPLIFICATION_AUDIT_2026-09.md`.
 model calls 260 to 300. `project.open` joined the 180 class in #112 (step one); since step
 two (2026-10-14) the call returns before `PassageSemanticRuntime` is built, so the 180 s now
 covers the translationCore load, registration and recovery alone.
+
+### 2.0 The three sidecar executables
+
+| Executable | What it is | When it runs |
+|---|---|---|
+| `bridge-engine` | The engine: one process per session, the JSON-lines dispatcher. It also re-invokes itself with `--serve` (the hub) and `--proofread-tool` (one proofreading tool per process). | From app start to exit. |
+| `bridge-usfm-checker` | The vendored Greek Room USFM checker script. | Once per structural check, started by `UsfmAdapter`. |
+| `bridge-print-preview` | The Typst compiler, from the pinned `typst` Python package, behind `print_preview_main.py` (#532). | Once per print preview and once per font listing, started by `print_preview_service.py`; ended if the preview is replaced or cancelled. |
+
+The third is separate from the engine for a measured reason: a onefile executable unpacks
+all of itself at each launch, and the compiler is 62 MB. Inside `bridge-engine` it added
+about one second to every engine start and 0.6 to 0.8 s to every `--proofread-tool` call
+(2026-12-03, `DECISIONS.md`). `bridge-engine.spec` excludes `typst` so that cannot come back
+by accident. Bridge runs without the helper; only Print preview then says it is unavailable.
+
+**Print preview in one paragraph.** `printPreview.start` reads the open book on the
+dispatcher's thread (stored verse text, headings, header lines, paragraph openers: what the
+reader draws from), `tc_ai_bridge/print_typst.py` turns it into a Typst document in which
+every run of text is a string literal, and a job thread runs the helper on it in a run
+folder under the app's data folder. The helper writes one SVG per page and one PDF from the
+same layout run. The dialog polls `printPreview.status`, fetches pages with
+`printPreview.page` as they scroll into view, and `printPreview.savePdf` copies the PDF.
+The page styles are `engine/print_templates/` (Bible Glyph's marker styles, unchanged, and
+a Bridge layout with a switch per dialog option, passed as Typst `sys.inputs`). Nothing is
+written to the project, and the document imports nothing that is not bundled.
 
 ### 2.1 Why these choices
 
@@ -393,6 +419,7 @@ state rows and append-only change history; no database schema or Scripture write
 | Connectors | `paratext_connector.py`, `paratext_notes.py` 420, `logos_connector.py` 281, `navigation.py` 446 |
 | Storage and durability | `workbench_repository.py` 1162, `workspace_repository.py` 489, `transaction_journal.py` 177 |
 | Reporting | `qa_report.py` 828, `reporting.py` 203, `analytics.py`, `metrics.py` |
+| Print preview (#532) | `print_typst.py` (the stored book as a Typst document; parses no USFM); beside `tc_ai_bridge/`: `print_preview_service.py` (the eight `printPreview.*` methods, fonts), `print_preview_jobs.py` (one preview at a time, the newest wins), `print_preview_main.py` (the helper, the only importer of `typst`), `print_templates/` (page styles, with a `NOTICE.md`) |
 | Versification | `versification.py` 333 (imports the vendored Greek Room library directly) |
 
 Greek Room adapters live in `engine/greek_room_engine/adapters/`. There are three vendored

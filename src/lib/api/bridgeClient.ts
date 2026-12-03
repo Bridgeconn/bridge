@@ -12,6 +12,10 @@ import type {
   ProofreadingPreflight, ProofreadingReference, ProofreadingReport, ProofreadingRows, ProofreadingSnapshot,
 } from "../types/proofreading";
 import type {
+  PrintPreviewFontAdded, PrintPreviewFonts, PrintPreviewOptions, PrintPreviewPage, PrintPreviewSaved,
+  PrintPreviewSnapshot,
+} from "../types/printPreview";
+import type {
   ParatextBookNames, ParatextLinkStatus, ParatextNoteKind, ParatextNoteThread, ParatextNotesForChapter,
   ParatextNotesForVerse, ParatextNotesIndexState, ParatextOutboxItem, ParatextThreadLink, ParatextThreadsFor,
   ParatextWriteKind,
@@ -351,6 +355,14 @@ export type EngineMethod =
   | "proofreading.rows"
   | "proofreading.export"
   | "proofreading.decide"
+  | "printPreview.start"
+  | "printPreview.status"
+  | "printPreview.cancel"
+  | "printPreview.page"
+  | "printPreview.savePdf"
+  | "printPreview.fonts"
+  | "printPreview.addFont"
+  | "printPreview.removeFont"
   | "ai.review.cancel"
   | "ai.review.listForChapter"
   | "ai.chatgpt.status"
@@ -837,6 +849,54 @@ export const bridge = {
     outputPath: string, format: "csv" | "tsv", books: string[] | null = null,
   ): Promise<ReportExportResult> {
     return call("proofreading.export", { outputPath, format, books });
+  },
+
+  // -- print preview (#532) --
+  //
+  // The open book set as printed pages by the engine's helper. Nothing here
+  // writes to the project: a preview lives in a derived folder, the PDF goes
+  // where the reviewer says, an added font is kept for this computer.
+
+  /** Set the open book's pages with these options. Replaces a preview in hand. */
+  printPreviewStart(options: Partial<PrintPreviewOptions> = {}): Promise<PrintPreviewSnapshot> {
+    return call("printPreview.start", { ...options });
+  },
+
+  printPreviewStatus(jobId: string): Promise<PrintPreviewSnapshot> {
+    return call("printPreview.status", { jobId });
+  },
+
+  printPreviewCancel(jobId: string): Promise<PrintPreviewSnapshot> {
+    return call("printPreview.cancel", { jobId });
+  },
+
+  /** One page of a finished preview, as SVG. */
+  printPreviewPage(jobId: string, page: number): Promise<PrintPreviewPage> {
+    return call("printPreview.page", { jobId, page });
+  },
+
+  /** Save the PDF that was made with the pages of this preview. */
+  printPreviewSavePdf(jobId: string, outputPath: string): Promise<PrintPreviewSaved> {
+    return call("printPreview.savePdf", { jobId, outputPath });
+  },
+
+  /** The fonts a preview can be set in. `loading` until the installed ones are listed. */
+  printPreviewFonts(): Promise<PrintPreviewFonts> {
+    return call("printPreview.fonts", {});
+  },
+
+  /** Keep a font file for this computer. The engine copies it and checks Typst can read it. */
+  printPreviewAddFont(path: string): Promise<PrintPreviewFontAdded> {
+    return call("printPreview.addFont", { path });
+  },
+
+  printPreviewRemoveFont(file: string): Promise<{ removed: boolean; file: string }> {
+    return call("printPreview.removeFont", { file });
+  },
+
+  /** A .ttf, .otf or .ttc file to add as a print preview font; null when cancelled. */
+  async pickFontFile(): Promise<string | null> {
+    return invoke<string | null>("pick_font_file");
   },
 
   /** Every Language QA finding of one verse, inline or not, for the review panel. */

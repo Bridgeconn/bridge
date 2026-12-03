@@ -59,6 +59,18 @@
         "dragDropEnabled": false
       },
       {
+        "label": "print-preview",
+        "decorations": false,
+        "url": "print-preview.html",
+        "title": "Print preview · Bridge",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 640,
+        "minHeight": 480,
+        "visible": false,
+        "dragDropEnabled": false
+      },
+      {
         "label": "panel-source",
         "decorations": false,
         "url": "panel.html?panel=source",
@@ -175,7 +187,8 @@
     ],
     "externalBin": [
       "binaries/bridge-engine",
-      "binaries/bridge-usfm-checker"
+      "binaries/bridge-usfm-checker",
+      "binaries/bridge-print-preview"
     ],
     "resources": [
       "resources/",

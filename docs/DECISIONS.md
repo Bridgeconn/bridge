@@ -2221,3 +2221,168 @@ finding whose text has no editor in Bridge (the book's title lines in
 `headers.json`).
 
 **Revisit when:** the maintainer is back, with the entries of 2026-11-30.
+
+## 2026-12-03 — A print preview of the open book, set with Typst (Joel, for the team, #532, #533)
+
+**In short.** A reviewer can ask for a print preview of the book that is open:
+its current text as printed pages, with a choice of layout and font, and a PDF
+to save. The pages are set by Typst, the typesetter behind BCS's Bible Glyph,
+with Glyph's page styles. Bridge reads the book with its own reader, writes
+nothing to the project and uses no network. Taken by Joel for the team; for the
+maintainer to look at.
+
+**What was decided, one line each.**
+
+| Question | Decision |
+|---|---|
+| Typesetter | Typst, as the Python package `typst==0.15.2` (Typst 0.15.1 inside, Apache-2.0), pinned exactly. |
+| How Bridge carries it | A third sidecar, `bridge-print-preview`, frozen by PyInstaller from that package, beside `bridge-engine` as `bridge-usfm-checker` is. Not inside `bridge-engine`. |
+| USFM | Read only through `usfm_parser.py` and `usfm_verse.py`. Glyph's parser (`usfm-grammar`) is not added; gotcha 14 stands unchanged. |
+| From Bible Glyph | Its Typst style file, copied in as Bridge-owned (`engine/print_templates/`, with a notice). None of its Python, none of its web service. |
+| Verse text and Typst | Text is handed to Typst as string literals, never as markup. |
+| What the reader does not expose | Tables, pictures, sidebars and chapter labels are not drawn in version 1. The preview lists what it can count and says once what it cannot. |
+| Scope | The open book, from a top-bar button between Export project and Settings. |
+| Options | Columns (one, two), page size (A4, Letter), font, hyphenation, footnotes, cross-references, page numbers, verse numbers, drop-cap chapters. |
+| Fonts shipped | The open-licence faces Bridge already shows on screen, unpacked from WOFF2 to TrueType (`engine/resources/fonts/print/`). A reviewer may add fonts, kept on that computer. |
+| Output | SVG pages for the preview, one PDF made in the same layout run for Save as PDF. |
+
+**Why Typst and not something already in Bridge.** The other candidates were
+weighed on 2026-12-03 from what is known of them, none run here: the webview's
+own print CSS (no dependency, but the three webviews page differently and none
+puts a footnote at the foot of the page), Paged.js (slow on a whole book,
+little maintenance), WeasyPrint (needs Pango and GLib, hard to freeze on
+Windows), ReportLab and fpdf2 (weak complex-script shaping; Bridge would write
+the page layout itself), PTXprint (needs a TeX installation). Typst is one
+self-contained compiler, works offline, shapes Indic scripts, and is what
+Glyph's styles are written for, so a preview looks like what Glyph prints.
+
+**Why a third sidecar, when the first plan was to build Typst into the
+engine.** That plan had a gate: engine start-up was not to grow by more than
+about 0.3 s. Measured on Joel's machine (median of five, two rounds, frozen
+builds): the engine went from 20.9 MB to 49.7 MB, `ping` from 1.9 s to 2.8-3.0
+s, and each `--proofread-tool` call from 1.4-1.5 s to 2.0-2.3 s. A onefile
+executable unpacks all of itself at each launch, and the compiler's module is
+62 MB whether or not a preview is asked for. As its own executable the helper
+is 34 MB, starts in 1.6 s, and the engine is exactly as it was. Joel chose the
+helper when shown the numbers. The official Typst command-line binary was the
+other option; it would mean fetching, verifying and signing a third-party
+binary on three systems, and reading the font list from text.
+
+**Why this does not touch the invariants.**
+- *Offline.* The generated document imports only the bundled style files. The
+  helper is given a package cache inside the run folder, so a compile that ever
+  reached for a download would leave it there. Nothing on the import, check or
+  open path touches any of this.
+- *One USFM reader.* `tc_ai_bridge/print_typst.py` parses nothing: verses,
+  headings and header lines go through `lift_verse`. One small function was
+  added to `usfm_verse.py` (`dropped_content_markers`), so the preview can say
+  it left a picture out without a regex of its own.
+- *No writer.* A preview reads the open book once, at the click, and writes a
+  run folder under the app's data folder. It writes no project file and no
+  database row. A test hashes the project before and after.
+- *No schema change* in any of the three databases.
+
+**What a reviewer adds.** A font file (`.ttf`, `.otf`, `.ttc`) is copied to
+`<data>/fonts/` and kept only if Typst can read it. It serves every project on
+that computer and is not synced. A chosen font is embedded in a saved PDF; the
+dialog says to add only fonts one has the right to use. Bridge ships none of
+them.
+
+**Costs, known when this was taken.**
+- The installer grows by about 34 MB (the helper) and 6.6 MB (23 font files).
+- Typst is pre-1.0. The pin is exact, and the styles must be checked against
+  a new version before it moves.
+- Glyph's way of gathering a page's cross-references does not always settle:
+  on Luke, Typst gives up after five passes. Pages are still made; the preview
+  says a note or a running head may sit on a neighbouring page.
+- Hyphenation is offered only for the languages Typst carries patterns for.
+  For Indic scripts Glyph uses a Typst package and pattern files that Typst
+  downloads; they are not bundled, so the switch is refused for those
+  languages with the reason. Not tried here.
+- "Drop-cap chapters" is the large chapter number at the start of the first
+  verse, as Glyph draws it, not a two-line drop cap with the text wrapped
+  beside it. Typst has none built in. Not tried here.
+- Glyph's source has no licence file. Joel's word on this day is that it is
+  BCS open source; `engine/print_templates/NOTICE.md` records that.
+- Nobody has compared a preview with a page Glyph or a press produced. What
+  was looked at: Philippians and Luke of the Tamil IRV, by Claude, as images.
+
+**Rules out.** A preview of text that is not saved; any write to the project;
+a download at run time; a second USFM parser; Typst in `bridge-engine`.
+
+**Not decided here.** Tables, pictures, sidebars and chapter labels (each
+needs the reader extended, with tests); several books in one document;
+diglot; text size and other page sizes; Glyph's publisher templates; bundling
+hyphenation patterns; syncing added fonts through the hub; a preview started
+from the dashboard's book row.
+
+**Revisit when:** the maintainer is back; and before the `typst` pin moves.
+
+## 2026-12-04 — Print preview: long words break between syllables; the print editor is held back (Joel, for the team, #532, #533)
+
+**In short.** The print preview now breaks a long word in an Indic script at
+the end of a line, between two syllables, so a justified column no longer has
+wide gaps between words. Bridge works out the places itself, by rule, with no
+download. Asked for by Joel on 2026-12-03 after the team saw the gaps in
+Malayalam. A print editor was tried the same day; the team wants more changes
+to it, so it is not part of this and stays on a local branch. Taken by Joel for
+the team; for the maintainer to look at.
+
+**What was decided, one line each.**
+
+| Question | Decision |
+|---|---|
+| Where a word may break | Between two orthographic syllables: a consonant, the consonants joined to it by a virama, its vowel sign and its modifiers stay together. A consonant that carries only a virama, and a Malayalam chillu, stay with the syllable before, so no line starts with one. |
+| Limits | A word of fewer than four syllables is never broken; at least two syllables stay on each side of a break. |
+| Which languages | Thirteen: ta, ml, te, kn, gu, or, hi, mr, ne, sa, bn, as, pa. For these Typst's own hyphenation is switched off. Languages Typst has patterns for keep Typst's. Any other language: the switch is refused with the reason. |
+| What is drawn at a break | The reviewer's choice: a hyphen (a soft hyphen in the text) or nothing (a zero-width space). For languages Typst hyphenates itself it is always a hyphen. |
+| Where the marks live | Only in the Typst string literals, as they are written. Not in the stored verse, not in any project file. |
+| Not broken | Headings, titles, the running head, centred and right-aligned paragraphs. |
+| Default | Hyphenation is on. The remembered options moved to a new key, so a reviewer who had it off (because it was refused) gets it on. |
+| Letter spacing | A second switch, off by default: a justified line may stretch a little between letters (Typst's `justification-limits`, -0.01em to 0.03em). Refused for scripts written under a head line and for joined scripts (hi, mr, ne, sa, bn, as, pa, ur, ar, fa). |
+| Text size | The body text's size in points, 6 to 16 in half points, 9 by default (the size the page styles were written at). Headings, notes and verse numbers are set relative to it and scale with it. Asked for by Joel on 2026-12-04; "text size" was left undecided on 2026-12-03. |
+| The print editor | Not on `main`. The whole trial is one commit on a local branch, `printEditor`. |
+
+**Why by rule, and not Glyph's way.** Glyph hyphenates Indic text with a Typst
+package and pattern files that Typst downloads. A download at run time is ruled
+out (DECISIONS 2026-12-03). A syllable rule needs only `unicodedata`, which
+Python carries.
+
+**Why this does not touch the invariants.**
+- *Offline.* Nothing is fetched; `indic_syllables.py` imports `unicodedata`
+  and nothing else.
+- *One USFM reader.* The rule works on plain words the reader already lifted.
+  It parses nothing.
+- *No writer.* The break marks go into the derived Typst document. A test reads
+  the stored verse back after a preview and finds no mark in it.
+- *No schema change, no new dependency.*
+
+**Costs, known when this was taken.**
+- The rule is not a dictionary. It breaks at syllables, not at word parts
+  (root and suffix), and a reader may find a break they would not make. Nobody
+  who reads any of the thirteen languages has checked the rule. The tests pin
+  it on a few words a script, as written. Joel and the team looked at
+  Malayalam pages and found them good.
+- A book takes about a second longer to set with breaks on. Luke in
+  Malayalam, two columns, from source on Joel's machine on 2026-12-04: 1.1 to
+  1.4 s without breaks, 2.3 to 2.5 s with (11,442 break places); Judges 0.7 to
+  0.9 s and 1.6 s. The 16 to 25 s reported on 2026-12-03 was measured with the
+  print editor's position marks in the document and is not this preview's
+  cost.
+
+**What the editor trial found that the preview needed to know.** While the
+editor was in the working tree, every preview carried the editor's invisible
+position marks, and those marks doubled the space between every two words. The
+preview the team approved on 2026-12-03 and 04 was that one. With the marks
+gone the pages are tighter: the English Judges the team looked at is 17 pages
+in two columns, not 18. So the preview on `main` is not, page for page, the one
+the team saw; it is the same preview without that fault.
+
+**Rules out.** A break mark in stored text; a download for hyphenation; a
+dictionary bundled without a new decision.
+
+**Not decided here.** The print editor, in any form. Breaks at word parts.
+A reviewer's own break or no-break mark on one word. Other scripts.
+
+**Revisit when:** the maintainer is back; when a reader of one of these
+languages reports a bad break; when the editor is taken up again.

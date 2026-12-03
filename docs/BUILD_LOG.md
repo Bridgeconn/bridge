@@ -29921,3 +29921,380 @@ on the page now is this second build of the tagged commit. `ci.yml` is green
 on `main` up to `dd334c2`.
 
 **Not done.** Nobody has downloaded and installed one of these files yet.
+
+## 2026-12-03 — Print preview of the open book: Typst in a third sidecar (#532, #533)
+
+Branch `print-preview`, from `main` at `fe085c8f`. Issues #532 (engine) and
+#533 (dialog), filed this day on Joel's word, on the board (#532 In progress,
+#533 Backlog at filing). Decision record: DECISIONS 2026-12-03.
+
+**What Joel asked for.** Study Bible Glyph (`typst-for-usfm`, BCS's USFM to PDF
+service) and bring a print preview into Bridge. Over the session he settled:
+Bridge's own USFM reader and not Glyph's; no FastAPI; the preview lists what it
+leaves out; the open book; a button between Export project and Settings; nine
+options; fonts with an Add; and, when shown the start-up numbers, a helper
+executable.
+
+**What the study of Glyph found (read, then run).**
+- Its converter writes verse text straight into Typst markup. Run on a
+  made-up verse: `$5 #1 a*b user@host <tag> ]` reached the Typst source
+  unchanged. Bridge's emitter was written so that cannot happen.
+- Strict validation refuses the Tamil IRV Luke (LUK 3:8, an unclosed `\xt` in
+  a footnote); with `ignore_errors` the verse comes through whole.
+- Its `data/fonts/` is git-ignored: the source holds no fonts to port.
+- Its `no` style returns no content, so `\no ...\no*` text would vanish.
+  Bridge's layout replaces it. Its source has no licence file.
+
+**Spike, in a scratch folder (nothing in the repository).**
+- `typst==0.15.2` on Python 3.12, Windows: module 62.5 MB unpacked.
+- Glyph's styles, a Noto Serif Tamil TTF, system fonts off: Philippians 7
+  pages in 0.3-0.6 s, Luke 55 pages in 6-9 s; PDF from the same compiler 0.05 s
+  and 0.5 s. An SVG page about 0.5 MB, glyph outlines only, no font names.
+- Text as string literals compiles and comes back from Typst unchanged; the
+  same text as markup fails ("unclosed delimiter").
+- A WOFF2 file is not read by Typst (an empty font list), so the screen fonts
+  could not be reused as they are.
+- A compile releases Python's lock (a 10 ms timer ran 52 of 55 times).
+
+**The gate, and why the plan changed.** The approved plan built Typst into
+`bridge-engine`, on condition that start-up did not grow by more than about
+0.3 s. Frozen, median of five, two rounds:
+
+| | without | with Typst inside |
+|---|---|---|
+| engine size | 20.9 MB | 49.7 MB |
+| `ping` | 1.90-1.92 s | 2.78-3.04 s |
+| `--proofread-tool --version` | 1.43-1.53 s | 2.00-2.30 s |
+
+A helper executable holding only `print_preview_main.py` and the compiler:
+36.1 MB in that trial (34.4 MB from the real spec), `--version` in 1.63 s,
+Philippians compiled in 1.96 s from a cold start. Joel chose the helper.
+`bridge-engine.spec` now excludes `typst`.
+
+**What was built.**
+- `engine/tc_ai_bridge/print_typst.py`: the stored book as a Typst document.
+  Reading order is the reader's (`verseLines.ts`). Parses no USFM.
+  `usfm_verse.dropped_content_markers` added so it can count pictures.
+- `engine/print_templates/`: Glyph's `default_marker_styles.typ` unchanged,
+  `bridge_layout.typ` (one switch per option, through `sys.inputs`), NOTICE.
+- `engine/print_preview_main.py`, `bridge-print-preview.spec`: the helper.
+- `engine/print_preview_jobs.py`, `print_preview_service.py`, eight
+  `printPreview.*` methods, classified in `authorization.py`.
+- `scripts/vendor-fonts.py --print-only`: the 23 screen fonts unpacked from
+  WOFF2 to TTF, offline, glyph set and shaping tables asserted unchanged;
+  `engine/resources/fonts/print/`, 6.6 MB.
+- Packaging: `build-sidecars.ps1`, `tauri.conf.json` `externalBin`,
+  `.gitignore`, `ci.yml` stubs, `release.yml` (signing, the macOS signature
+  check, the three Windows scan lists), `smoke_sidecars.py`.
+- UI: `PrintPreviewDialog.svelte`, `src/lib/printPreview.ts`, the top-bar
+  button, `pick_font_file` in the shell.
+
+**Two faults found by looking at pages, both fixed in the layout.**
+- A verse number ran into the verse before it when that verse ended in a
+  cross-reference (Philippians 1:1-2): Typst drops a markup space after a
+  note. The space between verses is written as text.
+- Verse numbers 2, 3, 4, 32, 33 ... were heavier than the rest (Luke 1): Noto
+  Serif Tamil has superscript glyphs for 2, 3 and 4 only. `super` is set to
+  synthesise all of them.
+
+**Where the work departs from the approved plan.**
+- The helper is its own executable (above).
+- Save as PDF copies the PDF made with the pages; it does not compile again.
+  So no timeout arm was needed in `sidecar.rs`, and none was added.
+- No snapshot file of Philippians: the test checks counts and that every word
+  of every verse is in the document in order.
+- Options are remembered per project on the computer, not per user.
+- Spike items 7 and 8 were not done: hyphenation with Glyph's package offline,
+  and a two-line drop cap. As the plan allowed, hyphenation is refused with its
+  reason for the languages Typst has no patterns for, and a drop-cap chapter is
+  Glyph's large first-line number.
+
+**Run and watched.**
+- Engine, focused: 58 passed (`tests/print_preview`, the jobs and protocol
+  files, `test_authorize_roles.py`).
+- Engine, full, `-n auto`, `--basetemp=C:\bt-pp`: 6,190 passed, 14 failed, 4
+  skipped, 3 xfailed, 784 s. Twelve failures are Stage 3 (expected here). The
+  other two are timing tests and ran while Vitest and cargo were also running;
+  both passed alone.
+- `scripts/build-sidecars.ps1`: three executables built and copied.
+- `scripts/smoke_sidecars.py engine/dist/bridge-engine.exe`: passed, with
+  "Frozen print preview: 1 page(s) set and saved in 1.91s".
+- Frontend: Svelte 0 errors, 0 warnings; 1,635 tests in 157 files; build.
+- Shell: `cargo check`; 23 `cargo test` tests.
+- Shown by a script, because a test first failed on it: after `project.open`
+  the engine's own background work writes thirteen backup manifests under
+  `.apps/translationCoreAI/passageSemantic/`, with no preview made; a preview
+  then changes no file. The test's hash leaves that folder and the SQLite
+  files out, and says why.
+
+**Not verified.**
+- The dialog has never been opened in the desktop app. Layout at 1366x768,
+  pages as images in the webview, scrolling, the native font picker, dark
+  theme: all in the QA matrix as NOT RUN, for Joel.
+- No installer was built; macOS and Linux have not run the helper.
+- A reader of Tamil has not looked at a page. Nothing was compared with a
+  page Glyph or a press produced.
+- Books larger than Luke; a book with tables, pictures or lists from a real
+  project; a right-to-left language.
+- Engine start-up was not timed again after the helper was split out (the
+  engine executable is the same size as before).
+
+**Seen beside the task, not fixed.**
+- In Glyph (BCS's, not this repository): text is not escaped; `no` drops its
+  content; cross-reference gathering does not settle on Luke; `is` will be a
+  Typst keyword. For whoever maintains Glyph.
+- An exploration of the reader reported that `lift_verse` labels a footnote's
+  text after a closing marker with the marker just closed, and keeps
+  `|attributes` inside a note part. Not checked by this work; the preview
+  prints a note's parts as the reader gives them.
+
+## 2026-12-04 — Print preview: word breaks at syllables, and the print editor taken out to its own branch (#532, #533)
+
+Branch `print-preview`, on top of `176f26a6`. Decision record: DECISIONS
+2026-12-04.
+
+**What Joel asked for.** The team tried the preview on Malayalam and English
+and is content with it. The print editor that was tried beside it on
+2026-12-03 needs more changes. So: the preview goes to `main` without the
+"Open in editor" button and without the editor's code, a draft release is
+built for the team to test, and the editor is kept on a local branch,
+`printEditor`, to be taken up later.
+
+**What was done with the editor.** The whole working tree of the trial (the
+editor's window, the typesetter that stays running, the position marks, the
+saved print layout, the word breaks) was committed as it stood on a local
+branch, `printEditor` (`308a697e`, renamed from `print-preview-editor`, not
+pushed). The round-three notes of 2026-12-03 are in that commit's
+`docs/BUILD_LOG.md`, not in this file.
+
+**What the preview keeps from that work.**
+- `tc_ai_bridge/indic_syllables.py`: where a long word in an Indic script may
+  break, between two syllables. Thirteen languages.
+- Options `hyphenMark` ("At a break: Hyphen / Nothing") and `letterSpacing`.
+  Hyphenation is on by default; the remembered options moved to a `v2` key.
+- `print_typst.py` in two steps, `build_document` then `emit_document`, with
+  the print document as plain data between them. It lives for one call.
+- The dialog split into `PrintPreviewOptions.svelte` and
+  `PrintPreviewPages.svelte`, and a button that hides the options panel.
+
+**What was taken out.** From the engine: `--serve` and the kept typesetter,
+`printPreview.document`, `saveDocument`, `resetDocument`, `layout` and
+`endSession`, the checks on a document sent back by the editor, a reviewer's
+formatting and alignment in the emitter, the position marks and the `aligned`,
+`pb`, `pw` and `pp_map` functions of `bridge_layout.typ`. From the frontend:
+the button, `PrintEditorWindow`, `PrintEditorPages`, `src/lib/printEditor/`,
+the `print-editor` window and its capability, its Rust module and its Vite
+entry. `print_preview_main.py`, `print_preview_jobs.py`, `bridge_service.py`,
+`authorization.py`, `bridgeClient.ts`, `App.svelte` and every file under
+`src-tauri/` are as they were at `176f26a6`.
+
+**Found while taking the marks out: they were doubling the word spaces.**
+Rendered with and without the position marks (Typst 0.15.1, two columns, A4,
+letter spacing on), from the books' preserved USFM:
+
+| Book | With marks | Without |
+|---|---|---|
+| Titus, Malayalam | 3 pages | 3 pages, every page different |
+| Philippians, Malayalam | 4 pages | 4 pages, every page different |
+| Judges, English | 18 pages, 6.7 s | 17 pages, 2.4 s |
+
+Looked at as images: with the marks, the gap between every two words is about
+twice as wide, in headings too, which are not justified ("The  Continuing
+Conquest  of  Canaan"). Without them the spacing is ordinary. The preview the
+team approved was the one with the marks, since every document carried them
+while the editor was in the tree. The preview on this branch is tighter than
+that one, and a page count can differ (Judges: 17, not 18).
+
+The cause was looked for once and only partly found. The mark functions are
+written `[#metadata(..) <ppw>]`, with a markup space before the label. With
+that space removed Judges comes back to 17 pages, but its pages are still not
+byte-for-byte the unmarked ones. Not looked into further. This corrects the
+2026-12-03 finding recorded on `printEditor` that "marks change where Typst
+ends some lines, the same way wherever they stand": most of that was this
+space. It is the first thing to fix when the editor is taken up, and it may
+mean a marked and an unmarked document can be one layout after all.
+
+**Run and watched.**
+- Engine: the print preview tests (`tests/print_preview`,
+  `tests/service/test_print_preview_protocol.py`), 71 passed. Full suite,
+  `-n auto`, `--basetemp C:/bt-pe`, run alone: 6,224 passed, 14 failed, 4
+  skipped, 3 xfailed in 1,063 s. Twelve failures are Stage 3 (expected here).
+  The other two are the timing tests that failed the same way on 2026-12-03
+  (`test_continuous_foreground_polling_does_not_starve_worker` and
+  `test_a_resolve_bridge_sent_is_closed_as_bridge_origin_not_as_an_external_resolution`);
+  run alone, both passed.
+- Frontend: Svelte 0 errors and 0 warnings; Vitest 1,638 passed in 157
+  files; production build.
+- Frozen: `scripts/build-sidecars.ps1` built the three executables;
+  `scripts/smoke_sidecars.py` passed, with "Frozen print preview: 1 page(s)
+  set and saved in 3.05s". No `bridge-print-preview` process was left.
+- First setting with and without word breaks, from source, two columns,
+  Malayalam: Luke 1.1 to 1.4 s without and 2.3 to 2.5 s with (11,442 break
+  places, 34 pages against 33); Judges 0.7 to 0.9 s and 1.6 s (8,536 places,
+  25 pages against 24). The 16 to 25 s for Luke reported on 2026-12-03 was
+  with the position marks in the document.
+
+**A fault in the dialog, found from Joel's screenshot the same night.** He saw
+wide gaps on Exodus in Malayalam, two columns. In the screenshot the
+Hyphenation switch is off. Rendered from the book's preserved USFM with this
+branch's code: with hyphenation off, page 5 has the gaps he saw; with it on, it
+is tight (38 pages against 37). So the gaps were the switch, not a change to
+the code. Why the switch was off is not known. One way it can happen was found
+and fixed: the dialog took the engine's answer back into its options
+(`accept`), so a switch the engine had turned off for the moment (by the order of
+that day's rebuilds, an engine build that could not hyphenate Malayalam was
+running for part of 2026-12-03; not checked)
+became the remembered choice at the next change of any option; and an answer
+about an older preview could undo a switch just moved. The dialog now keeps
+only the reviewer's own choices and greys from `unavailable`. One test added.
+After it: the dialog's and the options' tests, 20 passed; Svelte 0 and 0. The
+full Vitest run was not repeated after this one change.
+
+**Not verified.**
+- Nothing here was seen in the desktop app after the editor was taken out.
+  Joel saw the preview with the marks; the one without them only as the
+  images above, by Claude.
+- No reader of any of the thirteen languages has checked where words break.
+- macOS and Linux: the release workflow builds and smoke-tests the three
+  sidecars there; it has not run on this code.
+- `cargo check` and `cargo test` were not run again: no file under
+  `src-tauri/` differs from `176f26a6`, where both passed.
+
+**Reported, not fixed.**
+- A stored no-break space becomes an ordinary space in a preview (the
+  whitespace collapse in `_Builder._runs`).
+- Glyph's `no` style drops its content and its `is` is a future keyword; both
+  are already worked around in `bridge_layout.typ`.
+
+## 2026-12-04 — Print preview: a window of its own (#533)
+
+**What Joel asked for.** While testing the dialog: "can we have option to open
+this dialog or popup window in a separate window. currently it feel like small
+window also if user can open it in a separate then they can move to a separate
+monitor also." He said to do it on the same branch and to note it on the
+existing issue, with no new issue.
+
+**What was built.** A button in the dialog's header, "Move to separate
+window", beside Save as PDF. It closes the dialog and shows the preview in a
+Tauri window, `print-preview`, declared hidden like the alignment window and
+only revealed. The window is the dialog's own component with `windowed` set:
+no overlay, no Close of its own (the window's bar closes it), Escape does
+nothing. No engine change and no new RPC.
+
+- The engine keeps one preview in hand, so the preview is in the dialog or in
+  the window, never both. While it is in the window, the top bar's Print
+  preview button brings the window forward and does not open the dialog.
+- The window shows the book the main window has open. When another book is
+  opened it sets that book's pages; when the project is closed it closes.
+- Closing the window hides it, stops a preview still being set, and hands the
+  preview back to the dialog. Its size and place are remembered by the window
+  state plugin, as for the other windows.
+- Files: `src-tauri/src/print_preview_window.rs`, the window in
+  `tauri.conf.json`, `capabilities/print-preview.json`, `print-preview.html`,
+  `src/printPreview.ts`, `src/lib/printPreviewWindow.ts`,
+  `PrintPreviewWindow.svelte`, the dialog's `windowed`, `onOpenWindow` and
+  `openWindowError`, and `App.svelte`.
+
+**Run and watched.** Svelte 0 errors and 0 warnings. Vitest 1,651 passed in
+159 files (the window's page, the main window's side of it, the dialog's two
+new cases, the declared windows). Production build, with `print-preview.html`.
+`cargo check` and `cargo test` (23 passed) in a target folder of its own. No
+Python file changed, so the engine suite and the sidecars were not run again.
+
+**Not verified.** Nothing on screen. Tests cannot show a second window, so
+all of this is for Joel in the desktop app: the button and its tooltip; the
+window opens in front with the pages; resize, maximize and a second monitor;
+the pages use the width; Save as PDF and Add font from the window (their
+native dialogs open over it); the top bar's button brings the window forward;
+switching book in the main window sets the new book in the window; closing
+the project closes the window; closing the window and opening the preview
+again gives the dialog; the window's size and place after a restart. macOS
+and Linux not run.
+
+**Known.** If the main window's page is reloaded while the preview window is
+open (development only), the main window forgets the preview is there, and
+the dialog can be opened beside it; the two then replace each other's pages.
+
+## 2026-12-04 — Print preview: the review of PR #534 (#533)
+
+A review bot left eight suggestions on the pull request. Each was read against
+the code.
+
+**Fixed, four.**
+- *Pages left blank after a quick change.* `PrintPreviewPages` turned a new
+  preview's page request away while a page of the old one was still being
+  read, and never asked again; the old page then came back refused and was
+  shown as an error. A page of a replaced preview is no longer an error, and
+  the new preview's pages are asked for when the old request ends.
+- *One lost answer stopped a preview being followed.* A failed status call
+  showed its error and scheduled nothing more, so "Setting the pages" stayed
+  for good. It is now asked again, and given up on, with the reason, after
+  five failures in a row.
+- *Save as PDF could save the old pages.* After an option was changed, the
+  pages on screen stayed "ready" until the new preview answered, and Save
+  would copy the old layout's PDF. Save is disabled from the change until the
+  new preview has answered.
+- *The dialog could keep one book's pages under another book's name* if the
+  open book changed while it was open. It is now keyed on the project.
+
+**Left, four, each a real limit and not a non-issue.**
+- *Keyboard focus is not held inside the dialog.* True, and true of every
+  dialog in Bridge: none traps focus. It is one piece of work for all of them,
+  not for this one.
+- *A page is an image named only by its number.* True: a page is glyph
+  outlines with no text in it. A screen reader cannot read a preview.
+- *Glyph's cross-reference gathering may not settle.* Known and said in the
+  dialog (DECISIONS 2026-12-03).
+- *On a hub, `printPreview.start` and `cancel` need only read access, and one
+  preview is shared by every user.* True. It follows how `report.*` and
+  `proofreading.export` are classed, and a preview needs a book open in the
+  hub's own engine. For the maintainer: whether the methods that write a file
+  to a path the caller names should be read-level on a hub is a question
+  about all of them, not about this one.
+
+**Run.** Svelte 0 errors and 0 warnings; Vitest 1,655 passed in 159 files
+(four new cases in the dialog's tests); production build. No Rust and no
+Python file changed.
+
+## 2026-12-04 — Print preview: a searchable font list, and the text's size (#532, #533)
+
+**What Joel asked for**, with three screenshots, while testing: the font
+dropdown "looks old type" and cannot be searched; make it a modern, standard,
+searchable one. The fonts he added were listed under the dropdown with a
+remove icon; put them inside it, in "Added by you", with the remove icon
+there. And "an option like font increase", like a PDF reader's zoom in, in a
+way that fits the options on the left.
+
+**What was built.**
+- `PrintFontPicker.svelte`, in place of the browser's `<select>`: a button
+  that shows the chosen font and opens a list with a search box, shaped like
+  the top bar's book picker. Automatic first, then Bundled with Bridge, Added
+  by you, On this computer. Typing filters by name (and by file name for an
+  added font); a group with nothing found is not named. Arrow keys, Home, End,
+  Enter and Escape work; Escape closes the list and not the dialog. A press
+  outside, a scroll of the panel behind, or a change of window size closes it.
+- An added font has its Remove in its own row of the list. The row of chips
+  under the dropdown is gone. Removing does not close the list.
+- **Size**, under the font: smaller, the size, larger. The size is the body
+  text's, in points: 6 to 16 in half points, 9 by default. Pressing the size
+  itself goes back to 9. Engine option `fontSize`, handed to the page styles
+  as `text_size`; `bridge_layout.typ` had 9pt written in, and everything else
+  in the styles is relative to it.
+- "Font increase" was read as the size of the printed text, not a zoom of the
+  preview's pages: it was asked for among the options, which all change the
+  print. A zoom of the pages on screen is not built.
+
+**Run and watched.**
+- Engine: `tests/print_preview` and the protocol tests, 72 passed (a compile
+  at 7, 9 and 12.5 points gives fewer, the same and more pages; the option
+  reaches the typesetter; 40, "12" and true are refused). Three Python files
+  changed, so the full suite was not run again.
+- Frontend: Svelte 0 errors and 0 warnings; Vitest 1,660 passed in 159 files;
+  production build.
+- Frozen: the three sidecars rebuilt; `smoke_sidecars.py` passed.
+
+**Not verified.** Nothing on screen: where the list opens (under the button,
+or above it when there is no room), that it is not clipped by the panel or
+the dialog, its look in the dark theme, the stepper's size beside the other
+controls, and pages at 6 and at 16 points. The limits 6 and 16 are a first
+guess, not a printer's.

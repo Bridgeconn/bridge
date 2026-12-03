@@ -14,6 +14,7 @@ engine/dist/
 engine/*.spec
 !engine/bridge-engine.spec
 !engine/bridge-usfm-checker.spec
+!engine/bridge-print-preview.spec
 
 # ===== Paratext companion plugin (paratext_plugin/) =====
 # csc.exe build output — a compiled DLL, not source. See paratext_plugin/build.ps1.
@@ -33,6 +34,7 @@ src-tauri/gen/
 src-tauri/binaries/*.exe
 src-tauri/binaries/bridge-engine-*
 src-tauri/binaries/bridge-usfm-checker-*
+src-tauri/binaries/bridge-print-preview-*
 !src-tauri/binaries/README.txt
 
 # Same reasoning: build-sidecars.ps1 copies engine/resources here so

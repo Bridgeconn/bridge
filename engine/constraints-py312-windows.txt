@@ -36,6 +36,10 @@ regex==2026.7.19
 rply==0.7.8
 setuptools==84.0.0
 tqdm==4.70.0
+# #532: the Typst compiler for Print preview, in the bridge-print-preview
+# helper since 2026-12-03. It has no dependencies of its own; abi3 wheels for
+# win_amd64, macOS arm64 and manylinux x86_64 (the three release legs).
+typst==0.15.2
 unicodeblock==0.3.1
 uroman==1.3.1.1
 usfmtc==0.4.8

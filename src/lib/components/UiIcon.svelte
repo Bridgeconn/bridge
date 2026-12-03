@@ -65,6 +65,10 @@
     align: "M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4",
     alignMenu: "M4 5h5M15 5h5M4 19h5M15 19h5M6.5 5 17.5 19M17.5 5 6.5 19",
     export: "M12 15V3m0 0L8 7m4-4 4 4M4 14v6h16v-6",
+    // #533: the toggle of the print preview's options panel.
+    sidebar: "M3 4h18v16H3zM9 4v16",
+    // #533: print preview. A printer: the sheet going in, the body, the sheet coming out.
+    printPreview: "M7 8V3h10v5M6 17H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-2M7 13h10v8H7z",
     settings: "m10 3-.6 2.2-2 .9-2-.6-2 3.5 1.5 1.6v2.3L3.4 15l2 3.5 2-.6 2 .9.6 2.2h4l.6-2.2 2-.9 2 .6 2-3.5-1.5-1.6v-2.3L20.6 9l-2-3.5-2 .6-2-.9L14 3h-4ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z",
   };
 </script>

@@ -23,6 +23,10 @@
   /** The editor's Export project (it was in the File menu). */
   export let onExport: (() => void) | undefined = undefined;
   export let exportDisabled = false;
+  /** The editor's Print preview of the open book (#533), between Export
+   *  project and Settings. */
+  export let onPrintPreview: (() => void) | undefined = undefined;
+  export let printPreviewDisabled = false;
   export let bookSwitching = false;
   /** Switch to another book of the collection (the editor's book picker). */
   export let onBookChange: (path: string) => void = () => {};
@@ -133,6 +137,9 @@
   {/if}
   {#if screen === "editor" && onExport}
   <button class="btn ghost settings-icon" aria-label="Export project" use:tooltip={"Export project"} disabled={exportDisabled} on:click={onExport}><UiIcon name="export" /></button>
+  {/if}
+  {#if screen === "editor" && onPrintPreview}
+  <button class="btn ghost settings-icon" aria-label="Print preview" use:tooltip={"Print preview of this book"} disabled={printPreviewDisabled} on:click={onPrintPreview}><UiIcon name="printPreview" /></button>
   {/if}
   <!-- On every screen, the editor included (2026-11-13). -->
   <button class="btn ghost settings-icon" aria-label="Settings" use:tooltip={"Settings"} on:click={onOpenSettings}><UiIcon name="settings" /></button>

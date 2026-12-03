@@ -80,6 +80,34 @@ describe("TopBar Paratext project mismatch (#347)", () => {
   });
 });
 
+// #533: Print preview sits between Export project and Settings, in the editor only.
+describe("TopBar print preview (#533)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    desktop.mockReturnValue(false);
+    engineInfo.mockResolvedValue({ bridgeVersion: "0.28.0", companionSchemaVersion: 16 });
+  });
+
+  it("stands between Export project and Settings and opens the preview", async () => {
+    const onPrintPreview = vi.fn();
+    mount({ onExport: vi.fn(), onPrintPreview });
+    const names = screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    const at = names.indexOf("Print preview");
+    expect(names[at - 1]).toBe("Export project");
+    expect(names[at + 1]).toBe("Settings");
+    await fireEvent.click(screen.getByRole("button", { name: "Print preview" }));
+    expect(onPrintPreview).toHaveBeenCalledOnce();
+  });
+
+  it("is disabled with no book open, and absent outside the editor", () => {
+    const view = mount({ onPrintPreview: vi.fn(), printPreviewDisabled: true });
+    expect(screen.getByRole("button", { name: "Print preview" })).toBeDisabled();
+    view.unmount();
+    mount({ screen: "dashboard", onPrintPreview: vi.fn() });
+    expect(screen.queryByRole("button", { name: "Print preview" })).toBeNull();
+  });
+});
+
 describe("TopBar window controls", () => {
   beforeEach(() => {
     vi.clearAllMocks();

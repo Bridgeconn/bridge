@@ -1,11 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window-controls",
-  "description": "Custom title bar controls for the main Bridge window and the separate windows (alignment, review queue, editor panels)",
+  "description": "Custom title bar controls for the main Bridge window and the separate windows (alignment, review queue, print preview, editor panels)",
   "windows": [
     "main",
     "alignment",
     "review-queue",
+    "print-preview",
     "panel-*"
   ],
   "permissions": [

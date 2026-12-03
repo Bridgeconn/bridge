@@ -6,6 +6,7 @@ mod sidecar;
 mod updates;
 mod review_window;
 mod alignment_window;
+mod print_preview_window;
 mod panel_window;
 mod window_state;
 
@@ -55,6 +56,7 @@ fn main() {
                 .skip_initial_state("splash")
                 .skip_initial_state(review_window::LABEL)
                 .skip_initial_state(alignment_window::LABEL)
+                .skip_initial_state(print_preview_window::LABEL)
                 .skip_initial_state("panel-source")
                 .skip_initial_state("panel-reference")
                 .skip_initial_state("panel-reference2")
@@ -90,6 +92,7 @@ fn main() {
             if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
                 review_window::close_with_main(window.app_handle());
                 alignment_window::close_with_main(window.app_handle());
+                print_preview_window::close_with_main(window.app_handle());
                 panel_window::close_with_main(window.app_handle());
             }
             if window.label() == "splash" && matches!(event, WindowEvent::Destroyed) {
@@ -99,6 +102,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             review_window::review_window,
             alignment_window::alignment_window,
+            print_preview_window::print_preview_window,
             panel_window::panel_window,
             updates::update_status,
             updates::configure_updates,
@@ -112,6 +116,7 @@ fn main() {
             commands::pick_import_file,
             commands::pick_import_files,
             commands::pick_json_file,
+            commands::pick_font_file,
             commands::pick_save_path,
             commands::open_path,
         ])

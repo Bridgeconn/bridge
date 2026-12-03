@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "print-preview",
+  "description": "Print preview window events and native close interception; shares the existing engine",
+  "windows": ["print-preview"],
+  "permissions": ["core:event:default", "core:window:allow-close"]
+}

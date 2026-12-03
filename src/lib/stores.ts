@@ -222,6 +222,8 @@ export const bookAssignments = writable<Assignment[]>([]);
 export const localUserId = writable<string>("");
 export const settingsOpen = writable(false);
 export const exportOpen = writable(false);
+/** #533: the Print preview dialog of the open book. */
+export const printPreviewOpen = writable(false);
 export const diagnosticsOpen = writable(false);
 
 const disconnectedNavigationTarget = {
