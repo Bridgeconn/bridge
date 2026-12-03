@@ -1,0 +1,197 @@
+import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+
+const api = vi.hoisted(() => ({
+  printPreviewStart: vi.fn(), printPreviewStatus: vi.fn(), printPreviewCancel: vi.fn(), printPreviewPage: vi.fn(),
+  printPreviewSavePdf: vi.fn(), printPreviewFonts: vi.fn(), printPreviewAddFont: vi.fn(),
+  printPreviewRemoveFont: vi.fn(), pickSavePath: vi.fn(), pickFontFile: vi.fn(),
+}));
+
+vi.mock("../../api/bridgeClient", () => ({ bridge: api }));
+
+import PrintPreviewDialog from "../PrintPreviewDialog.svelte";
+import type { PrintPreviewFonts, PrintPreviewSnapshot } from "../../types/printPreview";
+
+const OPTIONS = {
+  columns: 1, paper: "a4", font: "", hyphenation: false, footnotes: true,
+  crossrefs: true, pageNumbers: true, verseNumbers: true, dropCaps: true,
+} as const;
+
+function snap(overrides: Partial<PrintPreviewSnapshot> = {}): PrintPreviewSnapshot {
+  return {
+    jobId: "ppj-1", state: "succeeded", stage: "Ready", bookId: "PHP", bookName: "Philippians",
+    options: { ...OPTIONS }, unavailable: {}, fonts: ["Noto Serif Tamil", "Libertinus Serif"],
+    chapters: 4, verses: 104, notices: [], typesetting: [], pages: 6, pageWidth: 595.28, pageHeight: 841.89,
+    error: null, elapsedSeconds: 0.4, createdAt: "2026-12-03T08:00:00+00:00", finishedAt: "2026-12-03T08:00:01+00:00",
+    ...overrides,
+  };
+}
+
+const FONTS: PrintPreviewFonts = {
+  loading: false, error: "", automatic: { family: "Noto Serif Tamil", language: "ta" },
+  bundled: ["Gentium Plus", "Libertinus Serif", "Noto Serif Tamil"], added: [], system: ["Nirmala UI"],
+};
+
+function mount(onClose = vi.fn()) {
+  return render(PrintPreviewDialog, { props: { bookId: "php", bookName: "Philippians", projectKey: "collection-1", onClose } });
+}
+
+describe("PrintPreviewDialog (#533)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    api.printPreviewStart.mockResolvedValue(snap());
+    api.printPreviewStatus.mockResolvedValue(snap());
+    api.printPreviewCancel.mockResolvedValue(snap({ state: "cancelled" }));
+    api.printPreviewPage.mockImplementation(async (jobId: string, page: number) => ({
+      jobId, page, pages: 6, svg: `<svg xmlns="http://www.w3.org/2000/svg"><title>${page}</title></svg>`,
+    }));
+    api.printPreviewFonts.mockResolvedValue(FONTS);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("sets the open book with the remembered options and shows its pages", async () => {
+    localStorage.setItem("bridge.printPreview.options.v1:collection-1", JSON.stringify({ columns: 2, paper: "letter", dropCaps: false }));
+    api.printPreviewStart.mockResolvedValue(snap({ options: { ...OPTIONS, columns: 2, paper: "letter", dropCaps: false } }));
+    mount();
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenCalledWith({ ...OPTIONS, columns: 2, paper: "letter", dropCaps: false }));
+    expect(screen.getByRole("dialog", { name: "Print preview · Philippians" })).toBeInTheDocument();
+    expect(await screen.findByText("Page 1 of 6")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Page 1" })).toBeInTheDocument();
+    expect(api.printPreviewPage).toHaveBeenCalledWith("ppj-1", 1);
+    expect(screen.getByRole("button", { name: "Double" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Letter" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Drop-cap chapters")).not.toBeChecked();
+    expect(screen.getByText(/Nothing is written to the project/)).toBeInTheDocument();
+  });
+
+  it("offers every option that was asked for", async () => {
+    mount();
+    await screen.findByText("Page 1 of 6");
+    for (const name of ["Single", "Double", "A4", "Letter"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    for (const label of ["Hyphenation", "Footnotes", "Cross-references", "Page numbers", "Verse numbers", "Drop-cap chapters"]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
+    const font = screen.getByLabelText("Font") as HTMLSelectElement;
+    await waitFor(() => expect(within(font).getByRole("option", { name: "Automatic (Noto Serif Tamil)" })).toBeInTheDocument());
+    for (const group of ["Bundled with Bridge", "On this computer"]) {
+      expect(within(font).getByRole("group", { name: group })).toBeInTheDocument();
+    }
+  });
+
+  it("sets the pages again after a change, once, and remembers the choice", async () => {
+    mount();
+    await screen.findByText("Page 1 of 6");
+    vi.useFakeTimers();
+    await fireEvent.click(screen.getByRole("button", { name: "Double" }));
+    await fireEvent.click(screen.getByLabelText("Footnotes"));
+    expect(api.printPreviewStart).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.printPreviewStart).toHaveBeenCalledTimes(2);
+    expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, columns: 2, footnotes: false });
+    expect(JSON.parse(localStorage.getItem("bridge.printPreview.options.v1:collection-1") ?? "{}")).toMatchObject({
+      columns: 2, footnotes: false,
+    });
+  });
+
+  it("follows a preview that is still being set", async () => {
+    api.printPreviewStart.mockResolvedValue(snap({ state: "running", stage: "Setting the pages", pages: 0 }));
+    api.printPreviewStatus.mockResolvedValue(snap());
+    mount();
+    expect(await screen.findByText("Setting the pages…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save as PDF/ })).toBeDisabled();
+    expect(await screen.findByText("Page 1 of 6", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(api.printPreviewStatus).toHaveBeenCalledWith("ppj-1");
+  });
+
+  it("greys an option the project's language cannot have and says why", async () => {
+    api.printPreviewStart.mockResolvedValue(snap({ unavailable: { hyphenation: "Hyphenation patterns for this project's language are not bundled with Bridge yet." } }));
+    mount();
+    await screen.findByText("Page 1 of 6");
+    expect(screen.getByLabelText("Hyphenation")).toBeDisabled();
+    expect(screen.getByText(/not bundled with Bridge yet/)).toBeInTheDocument();
+  });
+
+  it("lists what the preview left out, and what a preview never shows", async () => {
+    api.printPreviewStart.mockResolvedValue(snap({
+      notices: [{ code: "table", message: "Table rows are shown as plain lines, with no columns.", count: 3, first: "7:12" }],
+      typesetting: [{ code: "unsettled", message: "The page layout did not fully settle.", count: 2 }],
+    }));
+    mount();
+    const section = await screen.findByRole("region", { name: "Not shown in this preview" });
+    expect(await within(section).findByText("Table rows are shown as plain lines, with no columns. (3 times, first at 7:12)")).toBeInTheDocument();
+    expect(within(section).getByText("The page layout did not fully settle. (2 times)")).toBeInTheDocument();
+    expect(within(section).getByText(/Sidebars and chapter labels/)).toBeInTheDocument();
+  });
+
+  it("saves the PDF of the pages on screen where the reviewer says", async () => {
+    api.pickSavePath.mockResolvedValue("C:/out/PHP.pdf");
+    api.printPreviewSavePdf.mockResolvedValue({ written: true, path: "C:/out/PHP.pdf", pages: 6, bytes: 1000 });
+    mount();
+    await screen.findByText("Page 1 of 6");
+    await fireEvent.click(screen.getByRole("button", { name: /Save as PDF/ }));
+    await waitFor(() => expect(api.printPreviewSavePdf).toHaveBeenCalledWith("ppj-1", "C:/out/PHP.pdf"));
+    expect(api.pickSavePath).toHaveBeenCalledWith("PHP.pdf");
+    expect(await screen.findByText("Saved 6 pages to C:/out/PHP.pdf")).toBeInTheDocument();
+    // A cancelled save dialog writes nothing and says nothing.
+    api.pickSavePath.mockResolvedValue(null);
+    await fireEvent.click(screen.getByRole("button", { name: /Save as PDF/ }));
+    await waitFor(() => expect(api.pickSavePath).toHaveBeenCalledTimes(2));
+    expect(api.printPreviewSavePdf).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a font from a file, uses it, and can remove it", async () => {
+    api.pickFontFile.mockResolvedValue("C:/fonts/MyFace.ttf");
+    api.printPreviewAddFont.mockResolvedValue({ added: true, file: "MyFace.ttf", families: ["My Face"], message: "Added My Face." });
+    mount();
+    await screen.findByText("Page 1 of 6");
+    api.printPreviewFonts.mockResolvedValue({ ...FONTS, added: [{ family: "My Face", file: "MyFace.ttf" }] });
+    await fireEvent.click(screen.getByRole("button", { name: /Add font/ }));
+    await waitFor(() => expect(api.printPreviewAddFont).toHaveBeenCalledWith("C:/fonts/MyFace.ttf"));
+    expect(await screen.findByText("Added My Face.")).toBeInTheDocument();
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, font: "My Face" }));
+    const added = screen.getByRole("list", { name: "Fonts you added" });
+    expect(within(added).getByText("My Face")).toBeInTheDocument();
+
+    api.printPreviewRemoveFont.mockResolvedValue({ removed: true, file: "MyFace.ttf" });
+    api.printPreviewFonts.mockResolvedValue(FONTS);
+    await fireEvent.click(screen.getByRole("button", { name: "Remove My Face" }));
+    await waitFor(() => expect(api.printPreviewRemoveFont).toHaveBeenCalledWith("MyFace.ttf"));
+    // The removed font was the one in use: the preview goes back to Automatic.
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenLastCalledWith({ ...OPTIONS, font: "" }));
+  });
+
+  it("says why a font was not added and changes nothing", async () => {
+    api.pickFontFile.mockResolvedValue("C:/fonts/face.woff2");
+    api.printPreviewAddFont.mockRejectedValue(new Error("face.woff2 is a web font. Print preview needs the .ttf or .otf file of the same font."));
+    mount();
+    await screen.findByText("Page 1 of 6");
+    await fireEvent.click(screen.getByRole("button", { name: /Add font/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("is a web font");
+    expect(api.printPreviewStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the reason when the pages cannot be set", async () => {
+    api.printPreviewStart.mockRejectedValue(new Error("Print preview is not available: its helper program was not found beside the engine."));
+    mount();
+    expect(await screen.findByRole("alert")).toHaveTextContent("helper program was not found");
+    expect(screen.getByRole("button", { name: /Save as PDF/ })).toBeDisabled();
+  });
+
+  it("closes on Escape, returns focus, and stops a preview still being set", async () => {
+    api.printPreviewStart.mockResolvedValue(snap({ state: "running", stage: "Setting the pages", pages: 0 }));
+    api.printPreviewStatus.mockResolvedValue(snap({ state: "running", stage: "Setting the pages", pages: 0 }));
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    const onClose = vi.fn();
+    const view = mount(onClose);
+    await screen.findByText("Setting the pages…");
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(api.printPreviewCancel).toHaveBeenCalledWith("ppj-1");
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+});

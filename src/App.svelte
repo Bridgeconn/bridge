@@ -48,6 +48,7 @@
   import { resetReviewState } from "./lib/reviewStores";
   import SettingsModal from "./lib/components/SettingsModal.svelte";
   import ExportModal from "./lib/components/ExportModal.svelte";
+  import PrintPreviewDialog from "./lib/components/PrintPreviewDialog.svelte";
   import ProjectDashboard from "./lib/components/ProjectDashboard.svelte";
   import StartupScreen from "./lib/components/StartupScreen.svelte";
   import UserPicker from "./lib/components/UserPicker.svelte";
@@ -64,7 +65,7 @@
   import {
     project, currentChapter, chapterVerseNums, verseTexts, verseDisplay, headingsByVerse, paraOpenersByVerse, findingsByVerse, historyCountByVerse,
     checkStatusByVerse, alignmentStatusByVerse, loadedChapters, selectedVerse, selectedVerseSet, checkingProgress, approvedCount, verseNums,
-    verseKey, settingsOpen, exportOpen, bookApprovedSummary, resetBookState, reviewerMode,
+    verseKey, settingsOpen, exportOpen, printPreviewOpen, bookApprovedSummary, resetBookState, reviewerMode,
     aiCheckReviewsByVerse, engineLog, appendEngineLog, navigationStatus,
     bookAssignments, localUserId, checkGroupsByVerse, checkRunRequest, type CheckStatus,
   } from "./lib/stores";
@@ -1734,6 +1735,8 @@
   // Export is enabled only once every chapter in the whole book has been
   // loaded AND fully approved — not just the currently visible one.
   $: bookSummary = bookApprovedSummary();
+  // #533: a preview belongs to the open book; with no project there is none to show.
+  $: if ($project === null && $printPreviewOpen) printPreviewOpen.set(false);
   $: allApproved =
     $project !== null &&
     bookSummary.totalChapters > 0 &&
@@ -1818,6 +1821,7 @@
     onGoToDashboard={openDashboard}
     onOpenSettings={() => openSettings("ai")}
     onExport={() => exportOpen.set(true)} exportDisabled={$project === null}
+    onPrintPreview={() => printPreviewOpen.set(true)} printPreviewDisabled={$project === null}
     onOpenConnections={() => openSettings("connections")}
     bookSwitching={Boolean(openingBook)}
     onBookChange={switchBook}
@@ -2135,6 +2139,11 @@
 
   {#if $exportOpen}
     <ExportModal reviewComplete={allApproved} onClose={() => exportOpen.set(false)} />
+  {/if}
+  {#if $printPreviewOpen && $project}
+    <PrintPreviewDialog bookId={$project.bookId} bookName={$project.bookName}
+      projectKey={$project.collectionId || $project.projectId || $project.path}
+      onClose={() => printPreviewOpen.set(false)} />
   {/if}
 
   {#if dropError}

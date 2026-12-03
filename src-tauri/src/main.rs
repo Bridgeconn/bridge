@@ -112,6 +112,7 @@ fn main() {
             commands::pick_import_file,
             commands::pick_import_files,
             commands::pick_json_file,
+            commands::pick_font_file,
             commands::pick_save_path,
             commands::open_path,
         ])
