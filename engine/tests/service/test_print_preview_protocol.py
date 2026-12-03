@@ -49,10 +49,12 @@ def test_a_preview_sets_the_open_book_and_writes_nothing_to_the_project(tmp_path
     assert done["bookId"] == "PSA" and done["chapters"] == 2 and done["verses"] == 5
     assert done["pages"] >= 2 and round(done["pageWidth"]) == 595 and round(done["pageHeight"]) == 842  # A4
     assert done["options"] == {
-        "columns": 1, "paper": "a4", "font": "", "hyphenation": False, "footnotes": True,
+        "columns": 1, "paper": "a4", "font": "", "hyphenation": True, "hyphenMark": "hyphen",
+        "letterSpacing": False, "footnotes": True,
         "crossrefs": True, "pageNumbers": True, "verseNumbers": True, "dropCaps": True,
     }
-    assert done["unavailable"] == {} and done["notices"] == []
+    # English is hyphenated by the typesetter itself, which always draws a hyphen.
+    assert list(done["unavailable"]) == ["hyphenMark"] and done["notices"] == []
 
     page = call(engine, "printPreview.page", {"jobId": done["jobId"], "page": 1})["result"]
     assert page["pages"] == done["pages"] and page["svg"].lstrip().startswith("<svg")
@@ -76,29 +78,60 @@ def test_a_preview_sets_the_open_book_and_writes_nothing_to_the_project(tmp_path
 def test_each_option_reaches_the_typesetter(tmp_path, project):
     engine = _engine(tmp_path, project)
     done = _preview(engine, columns=2, paper="letter", footnotes=False, crossrefs=False,
-                    pageNumbers=False, verseNumbers=False, dropCaps=False)
+                    pageNumbers=False, verseNumbers=False, dropCaps=False, hyphenation=False, letterSpacing=True)
     assert done["state"] == "succeeded", done
     assert round(done["pageWidth"]) == 612 and round(done["pageHeight"]) == 792  # US Letter
     job = json.loads(next((tmp_path / "appdata" / "print-preview").rglob("job.json")).read_text(encoding="utf-8"))
     assert job["sysInputs"] == {
         "columns": "2", "paper": "us-letter", "lang": "en", "fonts": "Libertinus Serif",
-        "hyphenate": "0", "footnotes": "0", "crossrefs": "0", "page_numbers": "0",
+        "hyphenate": "0", "tracking": "1", "footnotes": "0", "crossrefs": "0", "page_numbers": "0",
         "verse_numbers": "0", "drop_caps": "0",
     }
     # English is a language Typst hyphenates by itself.
     assert _preview(engine, hyphenation=True)["options"]["hyphenation"] is True
-    for bad in ({"columns": 3}, {"paper": "a5"}, {"footnotes": "yes"}, {"font": "A|B"}):
+    job = json.loads(next((tmp_path / "appdata" / "print-preview").rglob("job.json")).read_text(encoding="utf-8"))
+    assert job["sysInputs"]["hyphenate"] == "1"
+    for bad in ({"columns": 3}, {"paper": "a5"}, {"footnotes": "yes"}, {"font": "A|B"}, {"hyphenMark": "dash"}):
         refused = call(engine, "printPreview.start", bad)
         assert refused["success"] is False and refused["error"]["code"] == "project_error", (bad, refused)
 
 
-def test_an_option_the_language_cannot_have_is_turned_off_with_its_reason(tmp_path):
+def test_words_in_an_indic_script_are_broken_by_bridges_rule_and_other_languages_say_why_not(tmp_path):
+    tamil = "\\id PHP\n\\c 1\n\\p\n\\v 1 இயேசு கிறிஸ்துவின் ஊழியக்காரர்களாகிய பவுலும் தீமோத்தேயும்.\n"
+    project = import_book(tmp_path / "import", tamil, file_name="50-PHP.sfm", language_id="ta", language_name="Tamil")
+    engine = _engine(tmp_path, project)
+    done = _preview(engine)
+    assert done["state"] == "succeeded", done
+    assert done["options"]["hyphenation"] is True and done["unavailable"] == {}
+    run = next((tmp_path / "appdata" / "print-preview").rglob("main.typ")).parent
+    # Bridge marked the syllable boundaries; the typesetter's own hyphenation is off.
+    assert "ஊழி\u00adயக்\u00adகா" in (run / "main.typ").read_text(encoding="utf-8")
+    assert json.loads((run / "job.json").read_text(encoding="utf-8"))["sysInputs"]["hyphenate"] == "0"
+    nothing = _preview(engine, hyphenMark="none")
+    assert "ஊழி\u200bயக்\u200bகா" in (run / "main.typ").read_text(encoding="utf-8")
+    assert nothing["options"]["hyphenMark"] == "none"
+    off = _preview(engine, hyphenation=False)
+    text = (run / "main.typ").read_text(encoding="utf-8")
+    assert "\u00ad" not in text and "\u200b" not in text and off["state"] == "succeeded"
+    # The stored verse never holds a break mark.
+    stored = call(engine, "chapter.verseData", {"chapter": "1"})["result"]["verses"]["1"]["text"]
+    assert "\u00ad" not in stored and "\u200b" not in stored
+
+    # Hindi: breaks, but no letter spacing under a head line. A language with no rule: neither.
+    hindi = _engine(tmp_path / "hi", import_book(tmp_path / "hi" / "import", language_id="hi", language_name="Hindi"))
+    done = _preview(hindi, letterSpacing=True)
+    assert done["options"]["hyphenation"] is True and done["options"]["letterSpacing"] is False
+    assert "head line" in done["unavailable"]["letterSpacing"]
+    other = _engine(tmp_path / "xx", import_book(tmp_path / "xx" / "import", language_id="xyz", language_name="Other"))
+    done = _preview(other)
+    assert done["options"]["hyphenation"] is False and "no word-breaking rule" in done["unavailable"]["hyphenation"]
+
+
+def test_the_languages_bundled_face_stands_behind_whatever_font_is_chosen(tmp_path):
     project = import_book(tmp_path / "import", language_id="ta", language_name="Tamil")
     engine = _engine(tmp_path, project)
-    done = _preview(engine, hyphenation=True)
+    done = _preview(engine)
     assert done["state"] == "succeeded", done
-    assert done["options"]["hyphenation"] is False
-    assert "not bundled" in done["unavailable"]["hyphenation"]
     # The language's bundled face stands behind whatever is chosen.
     assert done["fonts"] == ["Noto Serif Tamil", "Libertinus Serif"]
     chosen = _preview(engine, font="Gentium Plus")

@@ -24,6 +24,7 @@
 #let bridge_crossrefs = _on("crossrefs", true)
 #let bridge_drop_caps = _on("drop_caps", true)
 #let bridge_hyphenate = _on("hyphenate", false)
+#let bridge_tracking = _on("tracking", false)
 #let bridge_lang = _opt("lang", "en")
 // Font families in order, "|" between them: the chosen one, then the bundled
 // face for the language, then Typst's own.
@@ -103,6 +104,10 @@
     columns: 1,
   )
   set par(first-line-indent: 1em, justify: true, leading: 0.5em)
+  // Letter spacing as a second means of filling a justified line, so the
+  // gaps between words need not carry all of it. Small on purpose: the
+  // amounts Typst's own documentation suggests are 0.01 to 0.02em.
+  set par(justification-limits: (tracking: (min: -0.01em, max: 0.03em))) if bridge_tracking
   doc
 }
 

@@ -26,7 +26,7 @@ second USFM parser. Bridge writes the Typst document itself
 - A switch for each option of the Print preview dialog, read from `sys.inputs`
   so the generated document is the same whatever was chosen: columns, page
   size, page numbers, verse numbers, footnotes, cross-references, drop-cap
-  chapter numbers, hyphenation, language, font list.
+  chapter numbers, hyphenation, letter spacing, language, font list.
 - It replaces six of Glyph's definitions, which the generated document imports
   after `default_marker_styles.typ` so the later one wins:
   - `v`: takes the verse as a string and a `first` flag instead of testing for
@@ -52,10 +52,16 @@ second USFM parser. Bridge writes the Typst document itself
 - A chapter number with drop caps on is the large number at the start of the
   first verse's line, as in Glyph. It is not a two-line drop cap with the text
   wrapped beside it; Typst has no such thing built in.
-- Hyphenation is Typst's own, for the languages its compiler carries patterns
+- Hyphenation is Typst's own for the languages its compiler carries patterns
   for. Glyph hyphenates Indic scripts with the `hy-dro-gen` Typst package and
-  pattern files, which Typst downloads; that is not bundled here, so the
-  service refuses the switch for those languages and says why.
+  pattern files, which Typst downloads; that is not bundled here. Since
+  2026-12-04 Bridge marks the break places for thirteen Indic languages
+  itself, between syllables (`tc_ai_bridge/indic_syllables.py`), and writes
+  them into the text it hands these styles; the styles know nothing of it.
+  The rule has not been checked by a reader of any of those languages.
+- Letter spacing (`tracking` in `sys.inputs`) lets a justified line stretch
+  between letters by -0.01em to 0.03em. The numbers are a first guess from
+  Typst's documentation, not a measured choice.
 
 ## Typst version
 

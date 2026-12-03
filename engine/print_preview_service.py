@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import print_preview_jobs as jobs
+from tc_ai_bridge.indic_syllables import SOFT_HYPHEN, ZERO_WIDTH_SPACE
 from tc_ai_bridge.lexicon_resources import bundled_resources_root
 from tc_ai_bridge.print_typst import BookSource, ChapterSource, emit_book
 from tc_ai_bridge.proofreading import run_folder_name
@@ -71,13 +72,16 @@ WEB_FONT_EXTENSIONS = frozenset({".woff", ".woff2", ".eot"})
 MAX_FONT_BYTES = 80 * 1024 * 1024
 
 PAPERS = {"a4": "a4", "letter": "us-letter"}
+# What is drawn where a word is broken by Bridge's own rule: a hyphen, or nothing.
+HYPHEN_MARKS = {"hyphen": SOFT_HYPHEN, "none": ZERO_WIDTH_SPACE}
 OPTION_DEFAULTS: dict[str, Any] = {
-    "columns": 1, "paper": "a4", "font": "", "hyphenation": False, "footnotes": True,
+    "columns": 1, "paper": "a4", "font": "", "hyphenation": True, "hyphenMark": "hyphen",
+    "letterSpacing": False, "footnotes": True,
     "crossrefs": True, "pageNumbers": True, "verseNumbers": True, "dropCaps": True,
 }
-_SWITCHES = ("hyphenation", "footnotes", "crossrefs", "pageNumbers", "verseNumbers", "dropCaps")
+_SWITCHES = ("hyphenation", "letterSpacing", "footnotes", "crossrefs", "pageNumbers", "verseNumbers", "dropCaps")
 _SYS_INPUT_NAMES = {
-    "hyphenation": "hyphenate", "footnotes": "footnotes", "crossrefs": "crossrefs",
+    "hyphenation": "hyphenate", "letterSpacing": "tracking", "footnotes": "footnotes", "crossrefs": "crossrefs",
     "pageNumbers": "page_numbers", "verseNumbers": "verse_numbers", "dropCaps": "drop_caps",
 }
 
@@ -101,8 +105,15 @@ _THREE_LETTER = {
     "urd": "ur", "ell": "el", "grc": "el", "heb": "he", "hbo": "he", "eng": "en",
 }
 # Languages Typst hyphenates by itself (the patterns its compiler carries).
-# Indic scripts are not among them; they need pattern files Bridge does not
-# bundle yet, so the switch is refused for them with the reason.
+# Indic scripts are not among them: probed on 2026-12-03, Typst 0.15.1 breaks
+# none of ml, ta, hi, mr, bn, as, te, kn, gu, pa, or, ne, sa (and for Malayalam
+# its "auto" setting made one stray break, "ദൈ-വം", and no other). For those
+# Bridge marks the syllable boundaries itself (tc_ai_bridge/indic_syllables.py)
+# and Typst's own hyphenation is switched off.
+SYLLABLE_BREAK_LANGUAGES = frozenset({"ta", "ml", "te", "kn", "gu", "or", "hi", "mr", "ne", "sa", "bn", "as", "pa"})
+# Scripts written under a head line, which letter spacing would cut into
+# pieces, and Urdu, whose letters join.
+NO_LETTER_SPACING = frozenset({"hi", "mr", "ne", "sa", "bn", "as", "pa", "ur", "ar", "fa"})
 BUILT_IN_HYPHENATION = frozenset({
     "af", "be", "bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu",
     "is", "it", "ka", "ku", "la", "lt", "mn", "nb", "nl", "nn", "no", "pl", "pt", "ru", "sk",
@@ -309,19 +320,37 @@ class PrintPreviewService:
             if not isinstance(value, bool):
                 raise ProjectError(f"{name} must be true or false.")
             options[name] = value
+        mark = str(params.get("hyphenMark", options["hyphenMark"]) or "")
+        if mark not in HYPHEN_MARKS:
+            raise ProjectError("hyphenMark must be 'hyphen' or 'none'.")
+        options["hyphenMark"] = mark
         unavailable = self._unavailable()
-        if "hyphenation" in unavailable:
-            options["hyphenation"] = False
+        for name in ("hyphenation", "letterSpacing"):
+            if name in unavailable:
+                options[name] = False
         return options, unavailable
 
     def _unavailable(self) -> dict[str, str]:
+        """What this project's language cannot have, each with its reason."""
         language = self._language()
+        reasons: dict[str, str] = {}
         if language in BUILT_IN_HYPHENATION:
-            return {}
-        return {"hyphenation": (
-            "Hyphenation patterns for this project's language are not bundled with Bridge yet."
-            if language else "The project does not say which language it is in."
-        )}
+            reasons["hyphenMark"] = "For this language the typesetter always draws a hyphen at a break."
+        elif language not in SYLLABLE_BREAK_LANGUAGES:
+            reasons["hyphenation"] = (
+                "Bridge has no word-breaking rule for this project's language."
+                if language else "The project does not say which language it is in."
+            )
+        if language in NO_LETTER_SPACING:
+            reasons["letterSpacing"] = "Letter spacing would break this script's joined letters or head line."
+        return reasons
+
+    def _break_mark(self, options: dict[str, Any]) -> str:
+        """The character Bridge puts at a syllable boundary, or "" when the
+        typesetter hyphenates this language itself or nothing is to break."""
+        if not options["hyphenation"] or self._language() not in SYLLABLE_BREAK_LANGUAGES:
+            return ""
+        return HYPHEN_MARKS[options["hyphenMark"]]
 
     def _font_stack(self, chosen: str) -> list[str]:
         stack = [chosen, LANGUAGE_FONTS.get(self._language(), ""), BUILT_IN_FONT]
@@ -336,6 +365,10 @@ class PrintPreviewService:
         }
         for name in _SWITCHES:
             inputs[_SYS_INPUT_NAMES[name]] = "1" if options[name] else "0"
+        # The typesetter's own hyphenation is for the languages it has
+        # patterns for. Elsewhere the breaks are the ones Bridge marked.
+        if self._language() not in BUILT_IN_HYPHENATION:
+            inputs["hyphenate"] = "0"
         return inputs
 
     # -- the preview ------------------------------------------------------
@@ -345,7 +378,7 @@ class PrintPreviewService:
         engine._require_project()
         require_helper()  # said before any work, as an answer the dialog can show
         options, unavailable = self._options(params or {})
-        book = emit_book(self._book_source())
+        book = emit_book(self._book_source(), breaks=self._break_mark(options))
         folder = self._book_folder()
         job_file = folder / "job.json"
         result_file = folder / "result.json"
