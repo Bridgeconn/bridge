@@ -2179,10 +2179,13 @@
     <ExportModal reviewComplete={allApproved} onClose={() => exportOpen.set(false)} />
   {/if}
   {#if $printPreviewOpen && $project}
-    <PrintPreviewDialog bookId={$project.bookId} bookName={$project.bookName}
-      projectKey={$project.collectionId || $project.projectId || $project.path}
-      onOpenWindow={printPreviewDesktop() ? movePrintPreviewToWindow : null} openWindowError={printPreviewWindowError}
-      onClose={() => printPreviewOpen.set(false)} />
+    <!-- Another book is another preview: its pages must not stand under the new book's name. -->
+    {#key $project.path}
+      <PrintPreviewDialog bookId={$project.bookId} bookName={$project.bookName}
+        projectKey={$project.collectionId || $project.projectId || $project.path}
+        onOpenWindow={printPreviewDesktop() ? movePrintPreviewToWindow : null} openWindowError={printPreviewWindowError}
+        onClose={() => printPreviewOpen.set(false)} />
+    {/key}
   {/if}
 
   {#if dropError}

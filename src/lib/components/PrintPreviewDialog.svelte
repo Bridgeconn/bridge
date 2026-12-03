@@ -38,6 +38,8 @@
   /** A change of option waits this long for another before the pages are set again. */
   const SETTLE_MS = 350;
   const ACTIVE = new Set(["queued", "running"]);
+  /** How many answers in a row may fail before a preview is no longer followed. */
+  const MAX_FAILED_POLLS = 5;
 
   let options: Options = loadPrintPreviewOptions(projectKey);
   let panelOpen = loadPrintPreviewPanel();
@@ -50,6 +52,10 @@
   let currentPage = 0;
 
   let ticket = 0;            // the preview the dialog is following
+  let failedPolls = 0;
+  /** An option was changed, or a preview asked for, and its first answer has
+   *  not come: the pages on screen are not what the options say. */
+  let pending = false;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
   let fontsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -80,13 +86,16 @@
     if (pollTimer) clearTimeout(pollTimer);
     error = "";
     notice = "";
+    failedPolls = 0;
+    pending = true;
     try {
       const started = await bridge.printPreviewStart(options);
       if (mine !== ticket || closed) return;
+      pending = false;
       accept(started);
       follow(mine);
     } catch (e) {
-      if (mine === ticket) { snapshot = null; error = message(e); }
+      if (mine === ticket) { pending = false; snapshot = null; error = message(e); }
     }
   }
 
@@ -107,10 +116,16 @@
       try {
         const next = await bridge.printPreviewStatus(snapshot.jobId);
         if (mine !== ticket || closed) return;
+        failedPolls = 0;
         accept(next);
         follow(mine);
       } catch (e) {
-        if (mine === ticket) error = message(e);
+        if (mine !== ticket || closed) return;
+        // One answer lost is not the preview lost: it is asked about again,
+        // and given up on (with the reason shown) only after several in a row.
+        failedPolls += 1;
+        if (failedPolls < MAX_FAILED_POLLS) follow(mine);
+        else error = message(e);
       }
     }, POLL_MS);
   }
@@ -118,6 +133,7 @@
   function change(patch: Partial<Options>): void {
     options = { ...options, ...patch };
     savePrintPreviewOptions(projectKey, options);
+    pending = true;
     if (settleTimer) clearTimeout(settleTimer);
     settleTimer = setTimeout(() => { settleTimer = null; void render(); }, SETTLE_MS);
   }
@@ -128,7 +144,7 @@
   }
 
   async function savePdf(): Promise<void> {
-    if (!snapshot || !ready || saving) return;
+    if (!snapshot || !ready || saving || pending) return;
     saving = true;
     error = "";
     notice = "";
@@ -225,7 +241,7 @@
       <div class="top-actions">
         <button type="button" class="ui-btn quiet" use:tooltip={"Set the pages again from the text as it is now"}
           on:click={() => render()}><UiIcon name="resetLayout" />Refresh</button>
-        <button type="button" class="ui-btn quiet" disabled={!ready || saving || busy}
+        <button type="button" class="ui-btn quiet" disabled={!ready || saving || busy || pending}
           use:tooltip={"Save these pages as a PDF file"} on:click={savePdf}><UiIcon name="export" />Save as PDF</button>
         {#if onOpenWindow && !windowed}
           <button type="button" class="ui-icon-btn" aria-label="Move to separate window"

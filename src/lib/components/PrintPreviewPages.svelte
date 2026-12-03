@@ -89,13 +89,20 @@
         images = next;
       }
     } catch (e) {
-      failed = true;
-      onError(e instanceof Error ? e.message : String(e));
+      // A page of a preview that was replaced while it was being read is
+      // gone with that preview: not an error of the one now shown.
+      if (jobId === forJob) {
+        failed = true;
+        onError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       fetching = false;
-      // The window may have moved while a page was being read.
-      if (!closed && !failed && ready && jobId === forJob && shown.pages.some((page) => !images[page])) {
-        void fetchPages(forJob, shown.pages);
+      if (!closed && ready && shown.pages.some((page) => !images[page])) {
+        // Another preview took this one's place while a page was being read:
+        // its own request was turned away then, so it is made now. Or the
+        // window moved on, in the same preview.
+        if (jobId !== forJob) void fetchPages(jobId, shown.pages);
+        else if (!failed) void fetchPages(forJob, shown.pages);
       }
     }
   }

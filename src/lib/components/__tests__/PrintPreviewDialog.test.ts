@@ -104,6 +104,56 @@ describe("PrintPreviewDialog (#533)", () => {
     expect(api.printPreviewStatus).toHaveBeenCalledWith("ppj-1");
   });
 
+  it("keeps following a preview when one answer about it is lost", async () => {
+    api.printPreviewStart.mockResolvedValue(snap({ state: "running", stage: "Setting the pages", pages: 0 }));
+    api.printPreviewStatus.mockRejectedValueOnce(new Error("The engine did not answer in time."));
+    api.printPreviewStatus.mockResolvedValue(snap());
+    mount();
+    expect(await screen.findByText("Page 1 of 6", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(api.printPreviewStatus).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("gives up on a preview, with the reason, when no answer about it comes", async () => {
+    api.printPreviewStart.mockResolvedValue(snap({ state: "running", stage: "Setting the pages", pages: 0 }));
+    api.printPreviewStatus.mockRejectedValue(new Error("The engine did not answer in time."));
+    mount();
+    expect(await screen.findByRole("alert", {}, { timeout: 6000 })).toHaveTextContent("did not answer in time");
+    expect(api.printPreviewStatus).toHaveBeenCalledTimes(5);
+  }, 10000);
+
+  it("does not save pages the options no longer describe", async () => {
+    mount();
+    await screen.findByText("Page 1 of 6");
+    const save = screen.getByRole("button", { name: /Save as PDF/ });
+    expect(save).toBeEnabled();
+    let answer: (value: PrintPreviewSnapshot) => void = () => {};
+    api.printPreviewStart.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await fireEvent.click(screen.getByRole("button", { name: "Double" }));
+    // While the change settles, and until the new pages are answered for.
+    expect(save).toBeDisabled();
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenCalledTimes(2));
+    expect(save).toBeDisabled();
+    answer(snap({ jobId: "ppj-2", options: { ...OPTIONS, columns: 2 } }));
+    await waitFor(() => expect(save).toBeEnabled());
+  });
+
+  it("shows the pages of a preview that replaced one whose page was still being read", async () => {
+    let fail: (reason: Error) => void = () => {};
+    api.printPreviewPage.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    mount();
+    await screen.findByText("Page 1 of 6");
+    await waitFor(() => expect(api.printPreviewPage).toHaveBeenCalledWith("ppj-1", 1));
+    api.printPreviewStart.mockResolvedValue(snap({ jobId: "ppj-2" }));
+    await fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
+    await waitFor(() => expect(api.printPreviewStart).toHaveBeenCalledTimes(2));
+    // The first preview is gone from the engine; its page comes back refused.
+    fail(new Error("That print preview did not finish; refresh it."));
+    await waitFor(() => expect(api.printPreviewPage).toHaveBeenCalledWith("ppj-2", 1));
+    expect(await screen.findByRole("img", { name: "Page 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("greys an option the project's language cannot have and says why", async () => {
     api.printPreviewStart.mockResolvedValue(snap({
       options: { ...OPTIONS, hyphenation: false },

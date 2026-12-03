@@ -30214,3 +30214,44 @@ and Linux not run.
 **Known.** If the main window's page is reloaded while the preview window is
 open (development only), the main window forgets the preview is there, and
 the dialog can be opened beside it; the two then replace each other's pages.
+
+## 2026-12-04 — Print preview: the review of PR #534 (#533)
+
+A review bot left eight suggestions on the pull request. Each was read against
+the code.
+
+**Fixed, four.**
+- *Pages left blank after a quick change.* `PrintPreviewPages` turned a new
+  preview's page request away while a page of the old one was still being
+  read, and never asked again; the old page then came back refused and was
+  shown as an error. A page of a replaced preview is no longer an error, and
+  the new preview's pages are asked for when the old request ends.
+- *One lost answer stopped a preview being followed.* A failed status call
+  showed its error and scheduled nothing more, so "Setting the pages" stayed
+  for good. It is now asked again, and given up on, with the reason, after
+  five failures in a row.
+- *Save as PDF could save the old pages.* After an option was changed, the
+  pages on screen stayed "ready" until the new preview answered, and Save
+  would copy the old layout's PDF. Save is disabled from the change until the
+  new preview has answered.
+- *The dialog could keep one book's pages under another book's name* if the
+  open book changed while it was open. It is now keyed on the project.
+
+**Left, four, each a real limit and not a non-issue.**
+- *Keyboard focus is not held inside the dialog.* True, and true of every
+  dialog in Bridge: none traps focus. It is one piece of work for all of them,
+  not for this one.
+- *A page is an image named only by its number.* True: a page is glyph
+  outlines with no text in it. A screen reader cannot read a preview.
+- *Glyph's cross-reference gathering may not settle.* Known and said in the
+  dialog (DECISIONS 2026-12-03).
+- *On a hub, `printPreview.start` and `cancel` need only read access, and one
+  preview is shared by every user.* True. It follows how `report.*` and
+  `proofreading.export` are classed, and a preview needs a book open in the
+  hub's own engine. For the maintainer: whether the methods that write a file
+  to a path the caller names should be read-level on a hub is a question
+  about all of them, not about this one.
+
+**Run.** Svelte 0 errors and 0 warnings; Vitest 1,655 passed in 159 files
+(four new cases in the dialog's tests); production build. No Rust and no
+Python file changed.
