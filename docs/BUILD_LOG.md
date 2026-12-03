@@ -30336,3 +30336,54 @@ strings. It ran on GitHub for `c0ad3d41` and runs again for this commit.
 
 **To say in the release notes.** The installer grows by about 40 MB (the
 typesetter and the print fonts). No "update together" warning is needed.
+
+## 2026-12-04 — Release 0.29.0: the tagged build passed and the release is drafted
+
+**Run and watched.** The tag `v0.29.0` (on `08d04b6b`) started `release.yml`,
+run 47208104577. All four jobs passed in about 18 minutes: the frontend checks
+and the draft, and the Windows, macOS and Linux bundles. In each of the three
+logs the smoke test's own closing line was read ("Frozen sidecar smoke test
+passed"), with the proofreading toolkit's ten tool calls (Windows 11.48 s,
+macOS 3.55 s, Linux 4.58 s) and the Rust tests (23 on Windows, 21 on each of
+the others).
+
+**The print preview helper on macOS and Linux, for the first time.** "Frozen
+print preview: 1 page(s) set and saved" in 1.23 s on macOS and 1.00 s on
+Linux (Windows 6.03 s, and 2.06 s for the final sidecars). That is the frozen
+helper found beside the engine, the page styles and print fonts carried, a
+Tamil book set and a PDF saved, on each system. It is not a preview opened in
+the app there.
+
+**The draft.** "Bridge v0.29.0" holds the same seven files as 0.28.0 did. The
+installers grew by what the typesetter and the print fonts weigh:
+
+| | 0.28.0 | 0.29.0 |
+|---|---|---|
+| Windows installer | 91.1 MB | 129.6 MB |
+| macOS disk image | 114.0 MB | 153.7 MB |
+| Linux AppImage | 214.8 MB | 270.3 MB |
+| Linux deb | 143.3 MB | 199.0 MB |
+
+**Release notes.** Written in the form of the 0.28.0 notes and put on the
+draft in place of the generated list. They say that projects open as before
+and that nothing about how a project is stored changed.
+
+**Issues.** #532 was closed by the merge; #533 was closed by hand (the pull
+request's "Closes #532 and #533" closes only the first). Both are Done on the
+board.
+
+**Not done.** The draft is not published: Joel publishes it once the team has
+tested it. No installer was downloaded and installed. `ci.yml` on `main` was
+still running when this was written (the merge commit, then the bump commit).
+The branch `print-preview` was not deleted. The tag is a lightweight one.
+
+**For the drafted Windows installer, before publishing.** Seen so far only in
+the development app:
+
+1. Print preview opens from the installed app, and the first preview is not
+   slower than in development.
+2. Save as PDF, and the PDF opens in a reader with the chosen font.
+3. Add font, and the font is still there after Bridge is restarted.
+4. Move to separate window, on a second monitor.
+5. One of the team's real projects, installed over 0.28.0, opens with its
+   work kept.

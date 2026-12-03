@@ -636,8 +636,9 @@ thirteen languages has checked where it breaks words (Joel and the team looked
 at Malayalam and English pages on 2026-12-03 and 04); Glyph's cross-reference gathering does not always settle
 (Typst says "did not converge" on Luke, and the preview says a note may sit on a
 neighbouring page); a drop-cap chapter is a large first-line number, not a
-two-line drop cap. On macOS and Linux the helper has not run at all until the
-release workflow's frozen smoke test runs it.
+two-line drop cap. On macOS and Linux only the helper's frozen smoke test has
+run (first passed 2026-12-04, in the 0.29.0 release build: one page set and
+saved on each); a preview has never been opened on a desktop there.
 
 ## Hard invariants
 
