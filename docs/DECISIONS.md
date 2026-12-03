@@ -2317,3 +2317,71 @@ hyphenation patterns; syncing added fonts through the hub; a preview started
 from the dashboard's book row.
 
 **Revisit when:** the maintainer is back; and before the `typst` pin moves.
+
+## 2026-12-04 — Print preview: long words break between syllables; the print editor is held back (Joel, for the team, #532, #533)
+
+**In short.** The print preview now breaks a long word in an Indic script at
+the end of a line, between two syllables, so a justified column no longer has
+wide gaps between words. Bridge works out the places itself, by rule, with no
+download. Asked for by Joel on 2026-12-03 after the team saw the gaps in
+Malayalam. A print editor was tried the same day; the team wants more changes
+to it, so it is not part of this and stays on a local branch. Taken by Joel for
+the team; for the maintainer to look at.
+
+**What was decided, one line each.**
+
+| Question | Decision |
+|---|---|
+| Where a word may break | Between two orthographic syllables: a consonant, the consonants joined to it by a virama, its vowel sign and its modifiers stay together. A consonant that carries only a virama, and a Malayalam chillu, stay with the syllable before, so no line starts with one. |
+| Limits | A word of fewer than four syllables is never broken; at least two syllables stay on each side of a break. |
+| Which languages | Thirteen: ta, ml, te, kn, gu, or, hi, mr, ne, sa, bn, as, pa. For these Typst's own hyphenation is switched off. Languages Typst has patterns for keep Typst's. Any other language: the switch is refused with the reason. |
+| What is drawn at a break | The reviewer's choice: a hyphen (a soft hyphen in the text) or nothing (a zero-width space). For languages Typst hyphenates itself it is always a hyphen. |
+| Where the marks live | Only in the Typst string literals, as they are written. Not in the stored verse, not in any project file. |
+| Not broken | Headings, titles, the running head, centred and right-aligned paragraphs. |
+| Default | Hyphenation is on. The remembered options moved to a new key, so a reviewer who had it off (because it was refused) gets it on. |
+| Letter spacing | A second switch, off by default: a justified line may stretch a little between letters (Typst's `justification-limits`, -0.01em to 0.03em). Refused for scripts written under a head line and for joined scripts (hi, mr, ne, sa, bn, as, pa, ur, ar, fa). |
+| The print editor | Not on `main`. The whole trial is one commit on a local branch, `printEditor`. |
+
+**Why by rule, and not Glyph's way.** Glyph hyphenates Indic text with a Typst
+package and pattern files that Typst downloads. A download at run time is ruled
+out (DECISIONS 2026-12-03). A syllable rule needs only `unicodedata`, which
+Python carries.
+
+**Why this does not touch the invariants.**
+- *Offline.* Nothing is fetched; `indic_syllables.py` imports `unicodedata`
+  and nothing else.
+- *One USFM reader.* The rule works on plain words the reader already lifted.
+  It parses nothing.
+- *No writer.* The break marks go into the derived Typst document. A test reads
+  the stored verse back after a preview and finds no mark in it.
+- *No schema change, no new dependency.*
+
+**Costs, known when this was taken.**
+- The rule is not a dictionary. It breaks at syllables, not at word parts
+  (root and suffix), and a reader may find a break they would not make. Nobody
+  who reads any of the thirteen languages has checked the rule. The tests pin
+  it on a few words a script, as written. Joel and the team looked at
+  Malayalam pages and found them good.
+- A book takes about a second longer to set with breaks on. Luke in
+  Malayalam, two columns, from source on Joel's machine on 2026-12-04: 1.1 to
+  1.4 s without breaks, 2.3 to 2.5 s with (11,442 break places); Judges 0.7 to
+  0.9 s and 1.6 s. The 16 to 25 s reported on 2026-12-03 was measured with the
+  print editor's position marks in the document and is not this preview's
+  cost.
+
+**What the editor trial found that the preview needed to know.** While the
+editor was in the working tree, every preview carried the editor's invisible
+position marks, and those marks doubled the space between every two words. The
+preview the team approved on 2026-12-03 and 04 was that one. With the marks
+gone the pages are tighter: the English Judges the team looked at is 17 pages
+in two columns, not 18. So the preview on `main` is not, page for page, the one
+the team saw; it is the same preview without that fault.
+
+**Rules out.** A break mark in stored text; a download for hyphenation; a
+dictionary bundled without a new decision.
+
+**Not decided here.** The print editor, in any form. Breaks at word parts.
+A reviewer's own break or no-break mark on one word. Other scripts.
+
+**Revisit when:** the maintainer is back; when a reader of one of these
+languages reports a bad break; when the editor is taken up again.

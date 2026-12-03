@@ -30047,3 +30047,121 @@ Philippians compiled in 1.96 s from a cold start. Joel chose the helper.
   text after a closing marker with the marker just closed, and keeps
   `|attributes` inside a note part. Not checked by this work; the preview
   prints a note's parts as the reader gives them.
+
+## 2026-12-04 — Print preview: word breaks at syllables, and the print editor taken out to its own branch (#532, #533)
+
+Branch `print-preview`, on top of `176f26a6`. Decision record: DECISIONS
+2026-12-04.
+
+**What Joel asked for.** The team tried the preview on Malayalam and English
+and is content with it. The print editor that was tried beside it on
+2026-12-03 needs more changes. So: the preview goes to `main` without the
+"Open in editor" button and without the editor's code, a draft release is
+built for the team to test, and the editor is kept on a local branch,
+`printEditor`, to be taken up later.
+
+**What was done with the editor.** The whole working tree of the trial (the
+editor's window, the typesetter that stays running, the position marks, the
+saved print layout, the word breaks) was committed as it stood on a local
+branch, `printEditor` (`308a697e`, renamed from `print-preview-editor`, not
+pushed). The round-three notes of 2026-12-03 are in that commit's
+`docs/BUILD_LOG.md`, not in this file.
+
+**What the preview keeps from that work.**
+- `tc_ai_bridge/indic_syllables.py`: where a long word in an Indic script may
+  break, between two syllables. Thirteen languages.
+- Options `hyphenMark` ("At a break: Hyphen / Nothing") and `letterSpacing`.
+  Hyphenation is on by default; the remembered options moved to a `v2` key.
+- `print_typst.py` in two steps, `build_document` then `emit_document`, with
+  the print document as plain data between them. It lives for one call.
+- The dialog split into `PrintPreviewOptions.svelte` and
+  `PrintPreviewPages.svelte`, and a button that hides the options panel.
+
+**What was taken out.** From the engine: `--serve` and the kept typesetter,
+`printPreview.document`, `saveDocument`, `resetDocument`, `layout` and
+`endSession`, the checks on a document sent back by the editor, a reviewer's
+formatting and alignment in the emitter, the position marks and the `aligned`,
+`pb`, `pw` and `pp_map` functions of `bridge_layout.typ`. From the frontend:
+the button, `PrintEditorWindow`, `PrintEditorPages`, `src/lib/printEditor/`,
+the `print-editor` window and its capability, its Rust module and its Vite
+entry. `print_preview_main.py`, `print_preview_jobs.py`, `bridge_service.py`,
+`authorization.py`, `bridgeClient.ts`, `App.svelte` and every file under
+`src-tauri/` are as they were at `176f26a6`.
+
+**Found while taking the marks out: they were doubling the word spaces.**
+Rendered with and without the position marks (Typst 0.15.1, two columns, A4,
+letter spacing on), from the books' preserved USFM:
+
+| Book | With marks | Without |
+|---|---|---|
+| Titus, Malayalam | 3 pages | 3 pages, every page different |
+| Philippians, Malayalam | 4 pages | 4 pages, every page different |
+| Judges, English | 18 pages, 6.7 s | 17 pages, 2.4 s |
+
+Looked at as images: with the marks, the gap between every two words is about
+twice as wide, in headings too, which are not justified ("The  Continuing
+Conquest  of  Canaan"). Without them the spacing is ordinary. The preview the
+team approved was the one with the marks, since every document carried them
+while the editor was in the tree. The preview on this branch is tighter than
+that one, and a page count can differ (Judges: 17, not 18).
+
+The cause was looked for once and only partly found. The mark functions are
+written `[#metadata(..) <ppw>]`, with a markup space before the label. With
+that space removed Judges comes back to 17 pages, but its pages are still not
+byte-for-byte the unmarked ones. Not looked into further. This corrects the
+2026-12-03 finding recorded on `printEditor` that "marks change where Typst
+ends some lines, the same way wherever they stand": most of that was this
+space. It is the first thing to fix when the editor is taken up, and it may
+mean a marked and an unmarked document can be one layout after all.
+
+**Run and watched.**
+- Engine: the print preview tests (`tests/print_preview`,
+  `tests/service/test_print_preview_protocol.py`), 71 passed. Full suite,
+  `-n auto`, `--basetemp C:/bt-pe`, run alone: 6,224 passed, 14 failed, 4
+  skipped, 3 xfailed in 1,063 s. Twelve failures are Stage 3 (expected here).
+  The other two are the timing tests that failed the same way on 2026-12-03
+  (`test_continuous_foreground_polling_does_not_starve_worker` and
+  `test_a_resolve_bridge_sent_is_closed_as_bridge_origin_not_as_an_external_resolution`);
+  run alone, both passed.
+- Frontend: Svelte 0 errors and 0 warnings; Vitest 1,638 passed in 157
+  files; production build.
+- Frozen: `scripts/build-sidecars.ps1` built the three executables;
+  `scripts/smoke_sidecars.py` passed, with "Frozen print preview: 1 page(s)
+  set and saved in 3.05s". No `bridge-print-preview` process was left.
+- First setting with and without word breaks, from source, two columns,
+  Malayalam: Luke 1.1 to 1.4 s without and 2.3 to 2.5 s with (11,442 break
+  places, 34 pages against 33); Judges 0.7 to 0.9 s and 1.6 s (8,536 places,
+  25 pages against 24). The 16 to 25 s for Luke reported on 2026-12-03 was
+  with the position marks in the document.
+
+**A fault in the dialog, found from Joel's screenshot the same night.** He saw
+wide gaps on Exodus in Malayalam, two columns. In the screenshot the
+Hyphenation switch is off. Rendered from the book's preserved USFM with this
+branch's code: with hyphenation off, page 5 has the gaps he saw; with it on, it
+is tight (38 pages against 37). So the gaps were the switch, not a change to
+the code. Why the switch was off is not known. One way it can happen was found
+and fixed: the dialog took the engine's answer back into its options
+(`accept`), so a switch the engine had turned off for the moment (by the order of
+that day's rebuilds, an engine build that could not hyphenate Malayalam was
+running for part of 2026-12-03; not checked)
+became the remembered choice at the next change of any option; and an answer
+about an older preview could undo a switch just moved. The dialog now keeps
+only the reviewer's own choices and greys from `unavailable`. One test added.
+After it: the dialog's and the options' tests, 20 passed; Svelte 0 and 0. The
+full Vitest run was not repeated after this one change.
+
+**Not verified.**
+- Nothing here was seen in the desktop app after the editor was taken out.
+  Joel saw the preview with the marks; the one without them only as the
+  images above, by Claude.
+- No reader of any of the thirteen languages has checked where words break.
+- macOS and Linux: the release workflow builds and smoke-tests the three
+  sidecars there; it has not run on this code.
+- `cargo check` and `cargo test` were not run again: no file under
+  `src-tauri/` differs from `176f26a6`, where both passed.
+
+**Reported, not fixed.**
+- A stored no-break space becomes an ordinary space in a preview (the
+  whitespace collapse in `_Builder._runs`).
+- Glyph's `no` style drops its content and its `is` is a future keyword; both
+  are already worked around in `bridge_layout.typ`.

@@ -579,8 +579,9 @@ workflow's frozen smoke test (first passed 2026-11-26); a whole run never has.
 The editor's top bar has a **Print preview** button between Export project and
 Settings (`printPreview.*`, #532 and #533, DECISIONS 2026-12-03, Joel for the
 team, for the maintainer to look at): the open book as printed pages, with a
-choice of columns, page size, font, hyphenation, footnotes, cross-references,
-page numbers, verse numbers and drop-cap chapters, and a PDF to save. The pages
+choice of columns, page size, font, hyphenation (with what is drawn at a
+break), letter spacing, footnotes, cross-references, page numbers, verse
+numbers and drop-cap chapters, and a PDF to save. The pages
 are set by Typst with Bible Glyph's marker styles (`engine/print_templates/`,
 Bridge-owned code like the proofreading toolkit; read its `NOTICE.md` before
 touching it). What makes it safe is what it does not do:
@@ -602,10 +603,16 @@ touching it). What makes it safe is what it does not do:
   string literal (`#"...";`), so `$ # * @ ]` in a verse print as themselves and
   cannot break the compile or run anything. Do not "simplify" that into markup.
 - **No network.** The document imports only the bundled style files, and the
-  helper's package cache is inside the run folder. Hyphenation is Typst's own,
-  for the languages its compiler carries patterns for; the switch is refused
-  with the reason for the rest (Indic scripts among them), because Glyph's way
-  needs a Typst package that is downloaded.
+  helper's package cache is inside the run folder. Hyphenation is Typst's own
+  for the languages its compiler carries patterns for. For thirteen languages
+  in Indic scripts (DECISIONS 2026-12-04) Bridge marks where a long word may
+  break itself, between two syllables (`tc_ai_bridge/indic_syllables.py`: a
+  rule on `unicodedata`, no word list, nothing downloaded), and Typst's own
+  hyphenation is off for them. The mark is a soft hyphen or a zero-width space
+  written into the Typst string literals only: no stored verse and no project
+  file ever holds one. For any other language the switch is refused with the
+  reason. Glyph's way was not taken: it needs a Typst package that is
+  downloaded.
 
 Engine: `print_preview_service.py` (what the engine offers, and the fonts),
 `print_preview_jobs.py` (one preview at a time; a new one replaces the one in
@@ -615,7 +622,9 @@ dialog as SVG through `printPreview.page`, a page at a time, so the shell needs
 no file permission; the SVG is glyph outlines, so the app needs no font to show
 it. The PDF is made in the same layout run as the pages and `savePdf` only
 copies it. **Not validated:** nobody has compared a preview with a page Glyph or
-a press produced; Glyph's cross-reference gathering does not always settle
+a press produced; the syllable rule is by rule and no reader of any of the
+thirteen languages has checked where it breaks words (Joel and the team looked
+at Malayalam and English pages on 2026-12-03 and 04); Glyph's cross-reference gathering does not always settle
 (Typst says "did not converge" on Luke, and the preview says a note may sit on a
 neighbouring page); a drop-cap chapter is a large first-line number, not a
 two-line drop cap. On macOS and Linux the helper has not run at all until the
@@ -1080,7 +1089,11 @@ raise it as a question in the issue rather than deciding it in a commit:
   text, any write to the project, a Typst package or font fetched at run time,
   a second USFM parser to draw what the reader does not expose, the Typst
   compiler inside `bridge-engine`, and a preview that starts without a click
-  are each a new decision
+  are each a new decision. So is a print editor: one was tried on 2026-12-03
+  (type into the pages, a layout saved apart from the verses) and the team
+  held it back for more changes. It is not on `main`; Joel keeps it on a local
+  branch, `printEditor`. Bringing it in is a decision of its own, with its own
+  issue
 - Letting a proofreading finding change anything. Today it is a row in a report
   (#505). Applying one to the text, turning one into a `QaFinding` or a
   decision, or sending one to Paratext or into the Paratext review queue is
