@@ -70,6 +70,11 @@ a = Analysis(
         # ~0.1 MB. `openpyxl` (deliver.py, report.py) is named below for the
         # same reason: analysis cannot see an import inside a runpy'd script.
         ('proofreading_toolkit', 'proofreading_toolkit'),
+        # #532: the print preview's page styles (three small Typst files, one
+        # of them Bible Glyph's; print_templates/NOTICE.md). The engine copies
+        # them into a run folder for the helper to compile against. The
+        # compiler itself is NOT here: see `excludes` below.
+        ('print_templates', 'print_templates'),
         # The Language QA packs (engine/language_packs) are deliberately NOT
         # here any more: like 'resources' above, a onefile archive re-extracts
         # every data file on every launch, and a pack carries a lexicon. They
@@ -111,7 +116,11 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # #532: the Typst compiler belongs to the bridge-print-preview helper and
+    # to nothing else. Nothing the engine imports reaches it today; this makes
+    # sure a later import cannot quietly put 62 MB back into every engine
+    # start (measured: +1 s on ping, +0.7 s on each --proofread-tool call).
+    excludes=['typst', 'print_preview_main'],
     noarchive=False,
     optimize=0,
 )

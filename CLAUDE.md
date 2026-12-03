@@ -120,12 +120,22 @@ npm install
 npm run tauri dev
 ```
 
-`build-sidecars.ps1` builds **two** PyInstaller executables from
-`engine/bridge-engine.spec` and `engine/bridge-usfm-checker.spec` and copies
-both target-triple-suffixed binaries into `src-tauri/binaries/` — both are
-required; `bridge-engine.exe` deliberately never re-invokes itself to run
+`build-sidecars.ps1` builds **three** PyInstaller executables from
+`engine/bridge-engine.spec`, `engine/bridge-usfm-checker.spec` and
+`engine/bridge-print-preview.spec` and copies the target-triple-suffixed
+binaries into `src-tauri/binaries/` — all three are named in
+`tauri.conf.json`'s `externalBin`, so a Rust build fails until all three are
+there. `bridge-engine.exe` deliberately never re-invokes itself to run
 the USFM checker script (a per-check hot path, and the frozen exe is not an
-interpreter you can hand a script). It does re-invoke itself once with
+interpreter you can hand a script). The third, `bridge-print-preview` (#532,
+DECISIONS 2026-12-03), is the Typst compiler behind Print preview: the pinned
+`typst` Python package and `print_preview_main.py`, the only module that
+imports it. It is **not** a mode of `bridge-engine`, for a measured reason: a
+onefile executable unpacks all of itself at each launch and the compiler is
+62 MB, which built into the engine added about one second to every engine
+start and 0.6 to 0.8 s to every `--proofread-tool` call. `bridge-engine.spec`
+excludes `typst`; do not undo that. The helper starts in about 1.6 s, once per
+preview. The engine does re-invoke itself once with
 `--serve` for Settings > Team > Start a hub (DECISIONS 2026-10-23): an argv
 mode `main.py` already dispatches, started once per session, its stdout
 sent to `hub.log`, never to the protocol pipe. It also re-invokes itself with
@@ -414,6 +424,23 @@ A raw Scripture import becomes a translationCore-compatible book project:
                                                 nothing is sent to Paratext. Which folder a run compares
                                                 against is the `proofreading_references` setting, apart
                                                 from the project's Language QA reference Bible
+%LOCALAPPDATA%\Bridge\data\print-preview\<project>\<BOOK>\
+                                                only once a print preview was asked for (#532): one
+                                                folder per book of a collection (or single book).
+                                                `main.typ` (the Typst document Bridge wrote from the
+                                                book's stored text), `templates/` (a copy of the page
+                                                styles), `pages/page-NNNN.svg`, `preview.pdf`, and the
+                                                helper's job and result files. Emptied and rewritten
+                                                at each preview; only the newest preview is kept.
+                                                Derived: nothing here is read back as Scripture, and
+                                                nothing is sent anywhere
+%LOCALAPPDATA%\Bridge\data\fonts\               font files a reviewer added from the Print preview
+                                                dialog (#532): `.ttf`, `.otf`, `.ttc`, copied in and
+                                                kept only if Typst can read them. For every project on
+                                                this computer; not synced, in no database. The fonts
+                                                Bridge ships for print are not here: they are
+                                                `resources/fonts/print/`, the screen's faces unpacked
+                                                from WOFF2 to TrueType by `scripts/vendor-fonts.py`
 %LOCALAPPDATA%\Bridge\hub\                      only when Settings > Team > Start a hub was used: the
                                                 hub's hub.sqlite3, its own engine's settings.json and
                                                 workspace, admin-join-code.txt and hub.log
@@ -546,6 +573,53 @@ different model, and the one real reading so far is a single short book that Joe
 judged by eye on 2026-11-25. Nobody has compared a run with the toolkit's own
 results. On macOS and Linux only its bundled tools have run, in the release
 workflow's frozen smoke test (first passed 2026-11-26); a whole run never has.
+
+### Print preview
+
+The editor's top bar has a **Print preview** button between Export project and
+Settings (`printPreview.*`, #532 and #533, DECISIONS 2026-12-03, Joel for the
+team, for the maintainer to look at): the open book as printed pages, with a
+choice of columns, page size, font, hyphenation, footnotes, cross-references,
+page numbers, verse numbers and drop-cap chapters, and a PDF to save. The pages
+are set by Typst with Bible Glyph's marker styles (`engine/print_templates/`,
+Bridge-owned code like the proofreading toolkit; read its `NOTICE.md` before
+touching it). What makes it safe is what it does not do:
+
+- **It writes nothing to the project.** `printPreview.start` reads the open
+  book once, on the dispatcher's thread, the way the reader does (stored verse
+  text, headings, header lines, the paragraph openers), and everything after
+  that happens in the run folder above. A test hashes the project before and
+  after. It holds no book and no other job refuses it.
+- **It parses no USFM** (gotcha 14 is unchanged). `tc_ai_bridge/print_typst.py`
+  works only on what `usfm_verse.lift_verse` returns. Glyph's own converter and
+  its parser (`usfm-grammar`) were not taken. What the reader does not expose
+  is not drawn: table rows come out as plain lines, pictures and alternate
+  numbers are left out and counted in the preview's notices; sidebars and
+  chapter labels (`\cl`, `\cd`, `\cp`) are lost before the reader and the
+  dialog says so once. Drawing any of them means extending the two reader
+  modules, with tests, not a regex in the emitter.
+- **No text enters Typst markup.** Every run of text is written as a Typst
+  string literal (`#"...";`), so `$ # * @ ]` in a verse print as themselves and
+  cannot break the compile or run anything. Do not "simplify" that into markup.
+- **No network.** The document imports only the bundled style files, and the
+  helper's package cache is inside the run folder. Hyphenation is Typst's own,
+  for the languages its compiler carries patterns for; the switch is refused
+  with the reason for the rest (Indic scripts among them), because Glyph's way
+  needs a Typst package that is downloaded.
+
+Engine: `print_preview_service.py` (what the engine offers, and the fonts),
+`print_preview_jobs.py` (one preview at a time; a new one replaces the one in
+hand and ends its process), `print_preview_main.py` (the helper's program);
+UI: `PrintPreviewDialog.svelte`, `src/lib/printPreview.ts`. Pages reach the
+dialog as SVG through `printPreview.page`, a page at a time, so the shell needs
+no file permission; the SVG is glyph outlines, so the app needs no font to show
+it. The PDF is made in the same layout run as the pages and `savePdf` only
+copies it. **Not validated:** nobody has compared a preview with a page Glyph or
+a press produced; Glyph's cross-reference gathering does not always settle
+(Typst says "did not converge" on Luke, and the preview says a note may sit on a
+neighbouring page); a drop-cap chapter is a large first-line number, not a
+two-line drop cap. On macOS and Linux the helper has not run at all until the
+release workflow's frozen smoke test runs it.
 
 ## Hard invariants
 
@@ -996,7 +1070,17 @@ raise it as a question in the issue rather than deciding it in a commit:
   proofreading toolkit, #505, is not one: it has no upstream and lives in
   `engine/proofreading_toolkit/` as Bridge-owned code. That was decided by Joel
   for the team on 2026-11-25 and is still flagged for the maintainer. Bundling
-  another outside tool the same way is a fresh question)
+  another outside tool the same way is a fresh question. One more was decided
+  on 2026-12-03, by Joel for the team, #532: the Typst compiler as the pinned
+  `typst` package in its own helper executable, and Bible Glyph's Typst style
+  file in `engine/print_templates/`. That covers this compiler and these style
+  files and nothing else)
+- Making the print preview more than a derived view (#532). Today it reads the
+  open book's saved text and writes its own run folder. A preview of unsaved
+  text, any write to the project, a Typst package or font fetched at run time,
+  a second USFM parser to draw what the reader does not expose, the Typst
+  compiler inside `bridge-engine`, and a preview that starts without a click
+  are each a new decision
 - Letting a proofreading finding change anything. Today it is a row in a report
   (#505). Applying one to the text, turning one into a `QaFinding` or a
   decision, or sending one to Paratext or into the Paratext review queue is

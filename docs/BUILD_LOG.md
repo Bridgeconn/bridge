@@ -29921,3 +29921,129 @@ on the page now is this second build of the tagged commit. `ci.yml` is green
 on `main` up to `dd334c2`.
 
 **Not done.** Nobody has downloaded and installed one of these files yet.
+
+## 2026-12-03 — Print preview of the open book: Typst in a third sidecar (#532, #533)
+
+Branch `print-preview`, from `main` at `fe085c8f`. Issues #532 (engine) and
+#533 (dialog), filed this day on Joel's word, on the board (#532 In progress,
+#533 Backlog at filing). Decision record: DECISIONS 2026-12-03.
+
+**What Joel asked for.** Study Bible Glyph (`typst-for-usfm`, BCS's USFM to PDF
+service) and bring a print preview into Bridge. Over the session he settled:
+Bridge's own USFM reader and not Glyph's; no FastAPI; the preview lists what it
+leaves out; the open book; a button between Export project and Settings; nine
+options; fonts with an Add; and, when shown the start-up numbers, a helper
+executable.
+
+**What the study of Glyph found (read, then run).**
+- Its converter writes verse text straight into Typst markup. Run on a
+  made-up verse: `$5 #1 a*b user@host <tag> ]` reached the Typst source
+  unchanged. Bridge's emitter was written so that cannot happen.
+- Strict validation refuses the Tamil IRV Luke (LUK 3:8, an unclosed `\xt` in
+  a footnote); with `ignore_errors` the verse comes through whole.
+- Its `data/fonts/` is git-ignored: the source holds no fonts to port.
+- Its `no` style returns no content, so `\no ...\no*` text would vanish.
+  Bridge's layout replaces it. Its source has no licence file.
+
+**Spike, in a scratch folder (nothing in the repository).**
+- `typst==0.15.2` on Python 3.12, Windows: module 62.5 MB unpacked.
+- Glyph's styles, a Noto Serif Tamil TTF, system fonts off: Philippians 7
+  pages in 0.3-0.6 s, Luke 55 pages in 6-9 s; PDF from the same compiler 0.05 s
+  and 0.5 s. An SVG page about 0.5 MB, glyph outlines only, no font names.
+- Text as string literals compiles and comes back from Typst unchanged; the
+  same text as markup fails ("unclosed delimiter").
+- A WOFF2 file is not read by Typst (an empty font list), so the screen fonts
+  could not be reused as they are.
+- A compile releases Python's lock (a 10 ms timer ran 52 of 55 times).
+
+**The gate, and why the plan changed.** The approved plan built Typst into
+`bridge-engine`, on condition that start-up did not grow by more than about
+0.3 s. Frozen, median of five, two rounds:
+
+| | without | with Typst inside |
+|---|---|---|
+| engine size | 20.9 MB | 49.7 MB |
+| `ping` | 1.90-1.92 s | 2.78-3.04 s |
+| `--proofread-tool --version` | 1.43-1.53 s | 2.00-2.30 s |
+
+A helper executable holding only `print_preview_main.py` and the compiler:
+36.1 MB in that trial (34.4 MB from the real spec), `--version` in 1.63 s,
+Philippians compiled in 1.96 s from a cold start. Joel chose the helper.
+`bridge-engine.spec` now excludes `typst`.
+
+**What was built.**
+- `engine/tc_ai_bridge/print_typst.py`: the stored book as a Typst document.
+  Reading order is the reader's (`verseLines.ts`). Parses no USFM.
+  `usfm_verse.dropped_content_markers` added so it can count pictures.
+- `engine/print_templates/`: Glyph's `default_marker_styles.typ` unchanged,
+  `bridge_layout.typ` (one switch per option, through `sys.inputs`), NOTICE.
+- `engine/print_preview_main.py`, `bridge-print-preview.spec`: the helper.
+- `engine/print_preview_jobs.py`, `print_preview_service.py`, eight
+  `printPreview.*` methods, classified in `authorization.py`.
+- `scripts/vendor-fonts.py --print-only`: the 23 screen fonts unpacked from
+  WOFF2 to TTF, offline, glyph set and shaping tables asserted unchanged;
+  `engine/resources/fonts/print/`, 6.6 MB.
+- Packaging: `build-sidecars.ps1`, `tauri.conf.json` `externalBin`,
+  `.gitignore`, `ci.yml` stubs, `release.yml` (signing, the macOS signature
+  check, the three Windows scan lists), `smoke_sidecars.py`.
+- UI: `PrintPreviewDialog.svelte`, `src/lib/printPreview.ts`, the top-bar
+  button, `pick_font_file` in the shell.
+
+**Two faults found by looking at pages, both fixed in the layout.**
+- A verse number ran into the verse before it when that verse ended in a
+  cross-reference (Philippians 1:1-2): Typst drops a markup space after a
+  note. The space between verses is written as text.
+- Verse numbers 2, 3, 4, 32, 33 ... were heavier than the rest (Luke 1): Noto
+  Serif Tamil has superscript glyphs for 2, 3 and 4 only. `super` is set to
+  synthesise all of them.
+
+**Where the work departs from the approved plan.**
+- The helper is its own executable (above).
+- Save as PDF copies the PDF made with the pages; it does not compile again.
+  So no timeout arm was needed in `sidecar.rs`, and none was added.
+- No snapshot file of Philippians: the test checks counts and that every word
+  of every verse is in the document in order.
+- Options are remembered per project on the computer, not per user.
+- Spike items 7 and 8 were not done: hyphenation with Glyph's package offline,
+  and a two-line drop cap. As the plan allowed, hyphenation is refused with its
+  reason for the languages Typst has no patterns for, and a drop-cap chapter is
+  Glyph's large first-line number.
+
+**Run and watched.**
+- Engine, focused: 58 passed (`tests/print_preview`, the jobs and protocol
+  files, `test_authorize_roles.py`).
+- Engine, full, `-n auto`, `--basetemp=C:\bt-pp`: 6,190 passed, 14 failed, 4
+  skipped, 3 xfailed, 784 s. Twelve failures are Stage 3 (expected here). The
+  other two are timing tests and ran while Vitest and cargo were also running;
+  both passed alone.
+- `scripts/build-sidecars.ps1`: three executables built and copied.
+- `scripts/smoke_sidecars.py engine/dist/bridge-engine.exe`: passed, with
+  "Frozen print preview: 1 page(s) set and saved in 1.91s".
+- Frontend: Svelte 0 errors, 0 warnings; 1,635 tests in 157 files; build.
+- Shell: `cargo check`; 23 `cargo test` tests.
+- Shown by a script, because a test first failed on it: after `project.open`
+  the engine's own background work writes thirteen backup manifests under
+  `.apps/translationCoreAI/passageSemantic/`, with no preview made; a preview
+  then changes no file. The test's hash leaves that folder and the SQLite
+  files out, and says why.
+
+**Not verified.**
+- The dialog has never been opened in the desktop app. Layout at 1366x768,
+  pages as images in the webview, scrolling, the native font picker, dark
+  theme: all in the QA matrix as NOT RUN, for Joel.
+- No installer was built; macOS and Linux have not run the helper.
+- A reader of Tamil has not looked at a page. Nothing was compared with a
+  page Glyph or a press produced.
+- Books larger than Luke; a book with tables, pictures or lists from a real
+  project; a right-to-left language.
+- Engine start-up was not timed again after the helper was split out (the
+  engine executable is the same size as before).
+
+**Seen beside the task, not fixed.**
+- In Glyph (BCS's, not this repository): text is not escaped; `no` drops its
+  content; cross-reference gathering does not settle on Luke; `is` will be a
+  Typst keyword. For whoever maintains Glyph.
+- An exploration of the reader reported that `lift_verse` labels a footnote's
+  text after a closing marker with the marker just closed, and keeps
+  `|attributes` inside a note part. Not checked by this work; the preview
+  prints a note's parts as the reader gives them.

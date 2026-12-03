@@ -146,6 +146,10 @@ _READ = (
     # #505: what a proofreading run would do, how it is going, and what it found.
     "proofreading.preflight", "proofreading.status", "proofreading.report", "proofreading.rows",
     "proofreading.export",
+    # #532: a print preview reads the open book and writes its own run folder
+    # and the file the reviewer saves a PDF to; nothing in the project changes.
+    "printPreview.start", "printPreview.status", "printPreview.cancel", "printPreview.page",
+    "printPreview.savePdf", "printPreview.fonts",
     "languageQa.status", "languageQa.pause", "languageQa.history", "languageQa.verse",
     "languageQa.checkerSettings.get", "languageQa.learned.list", "languageQa.scopeFind", "languageQa.batches",
     "languageQa.quotationRules.get",
@@ -244,6 +248,9 @@ _WRITE = (
     # #506: the ChatGPT sign-in is this installation's AI credential, the same
     # class of change as saving an API key through settings.set.
     "ai.chatgpt.signIn", "ai.chatgpt.cancelSignIn", "ai.chatgpt.signOut",
+    # #532: a font added for print preview is kept for this installation, the
+    # same class of change as settings.set.
+    "printPreview.addFont", "printPreview.removeFont",
     # #356: rewrites the link in every sibling's collection.json.
     "paratext.relink",
     # #358: Paratext write-back. Any Bridge write role may post (decision 4):

@@ -34,6 +34,14 @@ dependencies = [
     # reads indic-qa's reviewer workbooks in scripts/import_indic_qa_labels.py);
     # it is in the frozen sidecar since the proofreading run needs it there.
     "openpyxl>=3.1",
+    # #532: the Typst compiler behind Print preview, as its Python package
+    # (Apache-2.0; Typst 0.15.1 inside). Imported by one module only,
+    # print_preview_main.py, which is frozen as its own helper executable
+    # (bridge-print-preview.spec) and never into bridge-engine: its compiled
+    # module is 62 MB, and a onefile engine would unpack it at every start.
+    # Pinned exactly because Typst is pre-1.0 and its language may change
+    # between 0.x releases; engine/print_templates/ is written for this one.
+    "typst==0.15.2",
     # "greekroom" left commented — OWL/UAlign not wired up yet (see
     # docs/BUILD_LOG.md's Phase 4-6 status). USFM, versification,
     # and Smart Edit Distance are all vendored separately instead — none

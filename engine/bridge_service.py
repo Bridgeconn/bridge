@@ -64,6 +64,8 @@ from collection_jobs import (FINAL_STAGE_ROWS, CollectionJobConflict, Collection
                              CollectionJobSpec)
 from proofreading_jobs import ProofreadingJobConflict, ProofreadingJobError
 from proofreading_service import ProofreadingService
+from print_preview_jobs import PrintPreviewJobError
+from print_preview_service import PrintPreviewService
 from tc_ai_bridge.housestyle import (
     LEARN_IGNORES, PREFER_USES, PROPOSE_PROJECT_BOOKS, PROPOSE_RULE_DECISIONS, PROPOSE_RULE_IGNORE_RATE,
     HouseStyleLearner, bundled_seed, name_suggestions, project_proposals,
@@ -602,6 +604,16 @@ class Methods:
     PROOFREADING_EXPORT = "proofreading.export"
     # #528: a reviewer's Reject on one finding of the open book, or its Restore.
     PROOFREADING_DECIDE = "proofreading.decide"
+    # #532: a print preview of the open book. Typst pages from the stored text,
+    # in a derived run folder; nothing is written to the project.
+    PRINT_PREVIEW_START = "printPreview.start"
+    PRINT_PREVIEW_STATUS = "printPreview.status"
+    PRINT_PREVIEW_CANCEL = "printPreview.cancel"
+    PRINT_PREVIEW_PAGE = "printPreview.page"
+    PRINT_PREVIEW_SAVE_PDF = "printPreview.savePdf"
+    PRINT_PREVIEW_FONTS = "printPreview.fonts"
+    PRINT_PREVIEW_ADD_FONT = "printPreview.addFont"
+    PRINT_PREVIEW_REMOVE_FONT = "printPreview.removeFont"
     LANGUAGE_QA_STATUS = "languageQa.status"
     LANGUAGE_QA_PAUSE = "languageQa.pause"
     LANGUAGE_QA_INLINE = "languageQa.inline"
@@ -929,6 +941,9 @@ class BridgeEngine:
         # its reader). Its own job, beside Collection QA's; the two and a check
         # job never run at once.
         self._proofreading = ProofreadingService(self)
+        # #532: the print preview. It holds nothing and is held by nothing: it
+        # reads the open book once, at the click, and writes its own run folder.
+        self._print_preview = PrintPreviewService(self)
         self._housestyle_learner = HouseStyleLearner()
         self._language_qa = LanguageQaManager()
         # #356: the open book's Paratext session, kept across books of one
@@ -10515,6 +10530,24 @@ class BridgeEngine:
             if m == Methods.PROOFREADING_DECIDE:
                 return EngineResponse.ok(request.id, result=self._proofreading.decide(
                     p.get("findingId"), p.get("decision")))
+            if m == Methods.PRINT_PREVIEW_START:
+                return EngineResponse.ok(request.id, result=self._print_preview.start(p))
+            if m == Methods.PRINT_PREVIEW_STATUS:
+                return EngineResponse.ok(request.id, result=self._print_preview.status(str(p.get("jobId", ""))))
+            if m == Methods.PRINT_PREVIEW_CANCEL:
+                return EngineResponse.ok(request.id, result=self._print_preview.cancel(str(p.get("jobId", ""))))
+            if m == Methods.PRINT_PREVIEW_PAGE:
+                return EngineResponse.ok(request.id, result=self._print_preview.page(
+                    str(p.get("jobId", "")), p.get("page")))
+            if m == Methods.PRINT_PREVIEW_SAVE_PDF:
+                return EngineResponse.ok(request.id, result=self._print_preview.save_pdf(
+                    str(p.get("jobId", "")), p.get("outputPath")))
+            if m == Methods.PRINT_PREVIEW_FONTS:
+                return EngineResponse.ok(request.id, result=self._print_preview.fonts())
+            if m == Methods.PRINT_PREVIEW_ADD_FONT:
+                return EngineResponse.ok(request.id, result=self._print_preview.add_font(p.get("path")))
+            if m == Methods.PRINT_PREVIEW_REMOVE_FONT:
+                return EngineResponse.ok(request.id, result=self._print_preview.remove_font(p.get("file")))
             if m == Methods.CHECKS_START:
                 if self._collection_jobs.active():
                     raise CheckJobConflict("A collection QA run is in progress; wait for it or cancel it.")
@@ -11292,6 +11325,8 @@ class BridgeEngine:
             return EngineResponse.fail(request.id, "checker_error", str(exc))
         except versification_tool.VersificationUnavailable as exc:
             return EngineResponse.fail(request.id, "versification_unavailable", str(exc))
+        except PrintPreviewJobError as exc:
+            return EngineResponse.fail(request.id, "job_error", str(exc))
         except ProofreadingJobConflict as exc:
             return EngineResponse.fail(request.id, "job_conflict", str(exc))
         except ProofreadingJobError as exc:

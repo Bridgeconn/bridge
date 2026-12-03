@@ -22,7 +22,7 @@ if (-not $PythonCommand) {
     $PythonCommand = if (Test-Path -LiteralPath $venvPython) { $venvPython } else { "python" }
 }
 
-& $PythonCommand -c "import PyInstaller, regex, uroman, usfmtc, wildebeest, fastapi, uvicorn, openpyxl"
+& $PythonCommand -c "import PyInstaller, regex, uroman, usfmtc, wildebeest, fastapi, uvicorn, openpyxl, typst"
 if ($LASTEXITCODE -ne 0) {
     throw "The selected Python environment is missing a release dependency. Run 'pip install -c constraints-py312-windows.txt -e .[dev,wildebeest]' in engine/ or pass -PythonCommand explicitly."
 }
@@ -51,17 +51,25 @@ try {
     & $PythonCommand -m PyInstaller --clean --noconfirm --workpath $workRoot bridge-usfm-checker.spec
     if ($LASTEXITCODE -ne 0) { throw "bridge-usfm-checker PyInstaller build failed" }
 
+    # #532: the print preview's helper, the Typst compiler on its own so that
+    # bridge-engine does not unpack 62 MB at every start (see the spec).
+    & $PythonCommand -m PyInstaller --clean --noconfirm --workpath $workRoot bridge-print-preview.spec
+    if ($LASTEXITCODE -ne 0) { throw "bridge-print-preview PyInstaller build failed" }
+
     New-Item -ItemType Directory -Force -Path $binaryDir | Out-Null
     $engineBinary = Join-Path $binaryDir "bridge-engine-$TargetTriple$extension"
     $checkerBinary = Join-Path $binaryDir "bridge-usfm-checker-$TargetTriple$extension"
+    $previewBinary = Join-Path $binaryDir "bridge-print-preview-$TargetTriple$extension"
     Copy-Item -LiteralPath (Join-Path $engineDir "dist/bridge-engine$extension") `
         -Destination $engineBinary -Force
     Copy-Item -LiteralPath (Join-Path $engineDir "dist/bridge-usfm-checker$extension") `
         -Destination $checkerBinary -Force
+    Copy-Item -LiteralPath (Join-Path $engineDir "dist/bridge-print-preview$extension") `
+        -Destination $previewBinary -Force
     if (-not $extension) {
         # Tauri spawns the sidecar as-is; a copy that lost its mode bit would
         # fail at launch with a permission error, not at bundle time.
-        & chmod +x $engineBinary $checkerBinary
+        & chmod +x $engineBinary $checkerBinary $previewBinary
         if ($LASTEXITCODE -ne 0) { throw "chmod +x on the sidecars failed" }
     }
 

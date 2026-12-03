@@ -175,7 +175,8 @@
     ],
     "externalBin": [
       "binaries/bridge-engine",
-      "binaries/bridge-usfm-checker"
+      "binaries/bridge-usfm-checker",
+      "binaries/bridge-print-preview"
     ],
     "resources": [
       "resources/",

@@ -2221,3 +2221,99 @@ finding whose text has no editor in Bridge (the book's title lines in
 `headers.json`).
 
 **Revisit when:** the maintainer is back, with the entries of 2026-11-30.
+
+## 2026-12-03 — A print preview of the open book, set with Typst (Joel, for the team, #532, #533)
+
+**In short.** A reviewer can ask for a print preview of the book that is open:
+its current text as printed pages, with a choice of layout and font, and a PDF
+to save. The pages are set by Typst, the typesetter behind BCS's Bible Glyph,
+with Glyph's page styles. Bridge reads the book with its own reader, writes
+nothing to the project and uses no network. Taken by Joel for the team; for the
+maintainer to look at.
+
+**What was decided, one line each.**
+
+| Question | Decision |
+|---|---|
+| Typesetter | Typst, as the Python package `typst==0.15.2` (Typst 0.15.1 inside, Apache-2.0), pinned exactly. |
+| How Bridge carries it | A third sidecar, `bridge-print-preview`, frozen by PyInstaller from that package, beside `bridge-engine` as `bridge-usfm-checker` is. Not inside `bridge-engine`. |
+| USFM | Read only through `usfm_parser.py` and `usfm_verse.py`. Glyph's parser (`usfm-grammar`) is not added; gotcha 14 stands unchanged. |
+| From Bible Glyph | Its Typst style file, copied in as Bridge-owned (`engine/print_templates/`, with a notice). None of its Python, none of its web service. |
+| Verse text and Typst | Text is handed to Typst as string literals, never as markup. |
+| What the reader does not expose | Tables, pictures, sidebars and chapter labels are not drawn in version 1. The preview lists what it can count and says once what it cannot. |
+| Scope | The open book, from a top-bar button between Export project and Settings. |
+| Options | Columns (one, two), page size (A4, Letter), font, hyphenation, footnotes, cross-references, page numbers, verse numbers, drop-cap chapters. |
+| Fonts shipped | The open-licence faces Bridge already shows on screen, unpacked from WOFF2 to TrueType (`engine/resources/fonts/print/`). A reviewer may add fonts, kept on that computer. |
+| Output | SVG pages for the preview, one PDF made in the same layout run for Save as PDF. |
+
+**Why Typst and not something already in Bridge.** The other candidates were
+weighed on 2026-12-03 from what is known of them, none run here: the webview's
+own print CSS (no dependency, but the three webviews page differently and none
+puts a footnote at the foot of the page), Paged.js (slow on a whole book,
+little maintenance), WeasyPrint (needs Pango and GLib, hard to freeze on
+Windows), ReportLab and fpdf2 (weak complex-script shaping; Bridge would write
+the page layout itself), PTXprint (needs a TeX installation). Typst is one
+self-contained compiler, works offline, shapes Indic scripts, and is what
+Glyph's styles are written for, so a preview looks like what Glyph prints.
+
+**Why a third sidecar, when the first plan was to build Typst into the
+engine.** That plan had a gate: engine start-up was not to grow by more than
+about 0.3 s. Measured on Joel's machine (median of five, two rounds, frozen
+builds): the engine went from 20.9 MB to 49.7 MB, `ping` from 1.9 s to 2.8-3.0
+s, and each `--proofread-tool` call from 1.4-1.5 s to 2.0-2.3 s. A onefile
+executable unpacks all of itself at each launch, and the compiler's module is
+62 MB whether or not a preview is asked for. As its own executable the helper
+is 34 MB, starts in 1.6 s, and the engine is exactly as it was. Joel chose the
+helper when shown the numbers. The official Typst command-line binary was the
+other option; it would mean fetching, verifying and signing a third-party
+binary on three systems, and reading the font list from text.
+
+**Why this does not touch the invariants.**
+- *Offline.* The generated document imports only the bundled style files. The
+  helper is given a package cache inside the run folder, so a compile that ever
+  reached for a download would leave it there. Nothing on the import, check or
+  open path touches any of this.
+- *One USFM reader.* `tc_ai_bridge/print_typst.py` parses nothing: verses,
+  headings and header lines go through `lift_verse`. One small function was
+  added to `usfm_verse.py` (`dropped_content_markers`), so the preview can say
+  it left a picture out without a regex of its own.
+- *No writer.* A preview reads the open book once, at the click, and writes a
+  run folder under the app's data folder. It writes no project file and no
+  database row. A test hashes the project before and after.
+- *No schema change* in any of the three databases.
+
+**What a reviewer adds.** A font file (`.ttf`, `.otf`, `.ttc`) is copied to
+`<data>/fonts/` and kept only if Typst can read it. It serves every project on
+that computer and is not synced. A chosen font is embedded in a saved PDF; the
+dialog says to add only fonts one has the right to use. Bridge ships none of
+them.
+
+**Costs, known when this was taken.**
+- The installer grows by about 34 MB (the helper) and 6.6 MB (23 font files).
+- Typst is pre-1.0. The pin is exact, and the styles must be checked against
+  a new version before it moves.
+- Glyph's way of gathering a page's cross-references does not always settle:
+  on Luke, Typst gives up after five passes. Pages are still made; the preview
+  says a note or a running head may sit on a neighbouring page.
+- Hyphenation is offered only for the languages Typst carries patterns for.
+  For Indic scripts Glyph uses a Typst package and pattern files that Typst
+  downloads; they are not bundled, so the switch is refused for those
+  languages with the reason. Not tried here.
+- "Drop-cap chapters" is the large chapter number at the start of the first
+  verse, as Glyph draws it, not a two-line drop cap with the text wrapped
+  beside it. Typst has none built in. Not tried here.
+- Glyph's source has no licence file. Joel's word on this day is that it is
+  BCS open source; `engine/print_templates/NOTICE.md` records that.
+- Nobody has compared a preview with a page Glyph or a press produced. What
+  was looked at: Philippians and Luke of the Tamil IRV, by Claude, as images.
+
+**Rules out.** A preview of text that is not saved; any write to the project;
+a download at run time; a second USFM parser; Typst in `bridge-engine`.
+
+**Not decided here.** Tables, pictures, sidebars and chapter labels (each
+needs the reader extended, with tests); several books in one document;
+diglot; text size and other page sizes; Glyph's publisher templates; bundling
+hyphenation patterns; syncing added fonts through the hub; a preview started
+from the dashboard's book row.
+
+**Revisit when:** the maintainer is back; and before the `typst` pin moves.

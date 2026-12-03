@@ -214,6 +214,116 @@ def _smoke_proofread_tools(engine: Path) -> None:
         print(f"Frozen proofreading toolkit: 10 tool calls in {time.monotonic() - started:.2f}s.")
 
 
+def _smoke_print_preview(engine: Path, resources_dir: Path, packs_dir: Path) -> None:
+    """The frozen pair makes a print preview (#532): proof that the helper
+    carries the Typst compiler, that the frozen engine finds the helper beside
+    it and carries the page styles, and that the bundled print fonts are found
+    through --resources-dir. None of that is visible from source, where the
+    helper is a Python script and the styles are a folder. The book is Tamil,
+    so the bundled Noto Serif Tamil face is the one the pages need."""
+    extension = engine.suffix if sys.platform == "win32" else ""
+    helper = engine.with_name(f"bridge-print-preview{extension}")
+    if not helper.is_file():
+        raise SystemExit(f"Expected the print preview helper beside the engine: {helper}")
+    version = subprocess.run([str(helper), "--version"], stdin=subprocess.DEVNULL, capture_output=True,
+                             text=True, encoding="utf-8", timeout=120, check=False)
+    if version.returncode != 0 or not version.stdout.startswith("bridge-print-preview typst-py "):
+        raise SystemExit(f"Print preview helper health check failed: {version.stderr or version.stdout}")
+    if not (resources_dir / "fonts" / "print" / "NotoSerifTamil-Regular.ttf").is_file():
+        raise SystemExit("Expected the print fonts under engine/resources/fonts/print for this smoke test")
+
+    with tempfile.TemporaryDirectory(prefix="bridge-frozen-print-") as temp:
+        # A Tamil book of its own: the shared fixture says English.
+        project = Path(temp) / "rut"
+        verses = {"1": "நியாயாதிபதிகள் நியாயம் விசாரித்த நாட்களில் தேசத்தில் பஞ்சம் உண்டானது.",
+                  "2": "அந்த மனிதனுடைய பெயர் எலிமெலேக்கு, அவனுடைய மனைவியின் பெயர் நகோமி."}
+        _write_json(project / "manifest.json", {
+            "project": {"id": "rut", "name": "Ruth"},
+            "target_language": {"id": "ta", "name": "Tamil"}, "tc_version": "8",
+        })
+        _write_json(project / "rut" / "1.json", verses)
+        _write_json(project / ".apps" / "translationCore" / "alignmentData" / "rut" / "1.json",
+                    {verse: {"alignments": [], "wordBank": []} for verse in verses})
+        (project / "rut.usfm").write_text(
+            "\\id RUT\n\\h ரூத்\n\\mt ரூத்\n\\c 1\n\\p\n"
+            + "".join(f"\\v {verse} {text}\n" for verse, text in verses.items()), encoding="utf-8")
+        env = {**os.environ, "LOCALAPPDATA": str(Path(temp) / "app-data")}
+        process = subprocess.Popen(
+            [str(engine), "--resources-dir", str(resources_dir), "--language-packs-dir", str(packs_dir)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, encoding="utf-8", env=env,
+        )
+        frames: queue.Queue[dict] = queue.Queue()
+
+        def read_stdout() -> None:
+            assert process.stdout is not None
+            for line in process.stdout:
+                try:
+                    frames.put(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+
+        threading.Thread(target=read_stdout, daemon=True).start()
+
+        def request(request_id: str, method: str, params: dict, timeout: float = 60) -> dict:
+            assert process.stdin is not None
+            process.stdin.write(json.dumps({"id": request_id, "method": method, "params": params}) + "\n")
+            process.stdin.flush()
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                try:
+                    response = frames.get(timeout=max(0.01, deadline - time.monotonic()))
+                except queue.Empty:
+                    break
+                if response.get("id") == request_id:
+                    if not response.get("success"):
+                        raise SystemExit(f"Frozen print preview: {method} failed: {response}")
+                    return response["result"]
+            raise SystemExit(f"Frozen print preview: {method} timed out")
+
+        try:
+            started = time.monotonic()
+            while True:
+                try:
+                    frame = frames.get(timeout=max(0.01, 60 - (time.monotonic() - started)))
+                except queue.Empty:
+                    raise SystemExit("Frozen engine never reported ready (print preview smoke)")
+                if frame.get("id") == "__ready__":
+                    break
+            request("pp-open", "project.open", {"path": str(project)})
+            started = time.monotonic()
+            snapshot = request("pp-start", "printPreview.start", {"columns": 2, "paper": "a4"})
+            while snapshot["state"] not in {"succeeded", "failed", "cancelled"}:
+                if time.monotonic() - started > 120:
+                    raise SystemExit(f"Frozen print preview did not finish: {snapshot}")
+                time.sleep(0.2)
+                snapshot = request(f"pp-status-{time.monotonic_ns()}", "printPreview.status",
+                                   {"jobId": snapshot["jobId"]})
+            if snapshot["state"] != "succeeded" or snapshot["pages"] < 1:
+                raise SystemExit(f"Frozen print preview failed: {snapshot}")
+            # The bundled face was named first and found: a missing font would
+            # be said here, and the pages would be set in whatever was installed.
+            if snapshot["fonts"][0] != "Noto Serif Tamil" or any(
+                    note.get("code") == "font" for note in snapshot.get("typesetting") or []):
+                raise SystemExit(f"Frozen print preview did not use the bundled Tamil font: {snapshot}")
+            page = request("pp-page", "printPreview.page", {"jobId": snapshot["jobId"], "page": 1})
+            if not page["svg"].lstrip().startswith("<svg") or "<text" in page["svg"]:
+                raise SystemExit("Frozen print preview page is not an SVG of glyph outlines")
+            target = Path(temp) / "saved" / "preview.pdf"
+            request("pp-save", "printPreview.savePdf", {"jobId": snapshot["jobId"], "outputPath": str(target)})
+            if not target.read_bytes().startswith(b"%PDF-"):
+                raise SystemExit("Frozen print preview did not save a PDF")
+            print(f"Frozen print preview: {snapshot['pages']} page(s) set and saved in "
+                  f"{time.monotonic() - started:.2f}s.")
+        finally:
+            process.terminate()
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate(timeout=5)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("engine", type=Path, help="Path to frozen bridge-engine executable")
@@ -912,14 +1022,15 @@ def main() -> int:
 
     _smoke_hub(engine)
     _smoke_proofread_tools(engine)
+    _smoke_print_preview(engine, resources_dir, packs_dir)
     print(
         "Frozen sidecar smoke test passed: real Wildebeest/Uroman loaded; "
         "pinned UGNT source tokens, versification, names/transliteration, "
         "alignment statistics/proposal packaging, "
         "AI explain packaging, desktop connectors, project registry/duplicate import, "
         "first-open live-review responsiveness, alignment/export/undo, "
-        "duplicate/missing-verse checks, the indic-qa Hindi pack, ta-irv's indic-qa layer "
-        "and the hub's --serve succeeded."
+        "duplicate/missing-verse checks, the indic-qa Hindi pack, ta-irv's indic-qa layer, "
+        "the hub's --serve and a print preview through the helper succeeded."
     )
     return 0
 

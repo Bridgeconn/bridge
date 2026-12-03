@@ -14,3 +14,6 @@ engine/language_packs/*-irv/dictionary/** -text -diff
 engine/proofreading_toolkit/** -text
 # #414: shared full licence texts have SHA-256 manifests too.
 engine/language_packs/LICENSES/** -text
+# #532: Bible Glyph's marker styles, kept byte for byte as Glyph has them, so
+# the sha256 in engine/print_templates/NOTICE.md holds on every machine.
+engine/print_templates/default_marker_styles.typ -text

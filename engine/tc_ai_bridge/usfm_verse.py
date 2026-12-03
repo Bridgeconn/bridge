@@ -449,6 +449,15 @@ def lift_verse(raw: str) -> LiftedVerse:
     )
 
 
+def dropped_content_markers(raw: str) -> tuple[str, ...]:
+    """The markers of the non-Scripture character content `lift_verse` removes
+    together with its content (`fig`, `va`, `vp`, `ca`, `cp`, `rq`), one per
+    occurrence, in order. For a consumer that has to say what it did not show:
+    the print preview lists pictures and alternate numbers it left out (#532).
+    Notes are not here; `lift_verse` records those in `notes`."""
+    return tuple(match.group(1) for match in _NON_SCRIPTURE.finditer(raw))
+
+
 # --- marker edits on the string an editor holds (#507) -----------------------
 #
 # The verse editor edits the raw stored string. These make the marker changes a
