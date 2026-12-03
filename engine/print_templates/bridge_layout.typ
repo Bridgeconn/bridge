@@ -26,6 +26,8 @@
 #let bridge_hyphenate = _on("hyphenate", false)
 #let bridge_tracking = _on("tracking", false)
 #let bridge_lang = _opt("lang", "en")
+// The body text's size in points. Everything else is set relative to it.
+#let bridge_text_size = float(_opt("text_size", "9")) * 1pt
 // Font families in order, "|" between them: the chosen one, then the bundled
 // face for the language, then Typst's own.
 #let bridge_fonts = _opt("fonts", "").split("|").filter(name => name != "")
@@ -84,7 +86,7 @@
 }
 
 #let layout(doc) = {
-  set text(size: 9pt, lang: bridge_lang, hyphenate: bridge_hyphenate)
+  set text(size: bridge_text_size, lang: bridge_lang, hyphenate: bridge_hyphenate)
   set text(font: bridge_fonts) if bridge_fonts.len() > 0
   state("bg-note-mode", "native").update("native-xref-footnote")
   set footnote(numbering: "a")

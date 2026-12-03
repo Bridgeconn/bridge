@@ -26,7 +26,7 @@ second USFM parser. Bridge writes the Typst document itself
 - A switch for each option of the Print preview dialog, read from `sys.inputs`
   so the generated document is the same whatever was chosen: columns, page
   size, page numbers, verse numbers, footnotes, cross-references, drop-cap
-  chapter numbers, hyphenation, letter spacing, language, font list.
+  chapter numbers, hyphenation, letter spacing, language, font list, text size.
 - It replaces six of Glyph's definitions, which the generated document imports
   after `default_marker_styles.typ` so the later one wins:
   - `v`: takes the verse as a string and a `first` flag instead of testing for

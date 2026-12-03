@@ -68,6 +68,15 @@ def test_philippians_compiles_under_every_option(tmp_path, philippians, change):
     assert not [w for w in result["warnings"] if "unknown font family" in w["message"]]
 
 
+def test_the_text_size_scales_the_page_and_nine_points_is_the_styles_own(tmp_path, philippians):
+    pages = {
+        size: _compile(tmp_path / f"run-{size}", philippians, {**BASE, "text_size": size})["pages"]
+        for size in ("7", "9", "12.5")
+    }
+    assert pages["7"] < pages["9"] < pages["12.5"], pages
+    assert _compile(tmp_path / "plain", philippians, BASE)["pages"] == pages["9"]
+
+
 def test_text_typst_markup_would_break_on_prints(tmp_path):
     book = emit_book(BookSource(
         book_id="GEN", headers=({"tag": "mt", "content": "Genesis"},),

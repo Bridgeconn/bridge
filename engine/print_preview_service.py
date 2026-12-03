@@ -74,8 +74,13 @@ MAX_FONT_BYTES = 80 * 1024 * 1024
 PAPERS = {"a4": "a4", "letter": "us-letter"}
 # What is drawn where a word is broken by Bridge's own rule: a hyphen, or nothing.
 HYPHEN_MARKS = {"hyphen": SOFT_HYPHEN, "none": ZERO_WIDTH_SPACE}
+# The size of the body text, in points. The page styles were written at 9;
+# everything else on the page (headings, notes, verse numbers) is set relative
+# to it and scales with it.
+DEFAULT_FONT_SIZE = 9.0
+MIN_FONT_SIZE, MAX_FONT_SIZE, FONT_SIZE_STEP = 6.0, 16.0, 0.5
 OPTION_DEFAULTS: dict[str, Any] = {
-    "columns": 1, "paper": "a4", "font": "", "hyphenation": True, "hyphenMark": "hyphen",
+    "columns": 1, "paper": "a4", "font": "", "fontSize": DEFAULT_FONT_SIZE, "hyphenation": True, "hyphenMark": "hyphen",
     "letterSpacing": False, "footnotes": True,
     "crossrefs": True, "pageNumbers": True, "verseNumbers": True, "dropCaps": True,
 }
@@ -315,6 +320,11 @@ class PrintPreviewService:
         if len(font) > 120 or "|" in font or any(ord(char) < 32 for char in font):
             raise ProjectError("That is not a font name.")
         options["font"] = font
+        size = params.get("fontSize", options["fontSize"])
+        if isinstance(size, bool) or not isinstance(size, (int, float)) or not MIN_FONT_SIZE <= size <= MAX_FONT_SIZE:
+            raise ProjectError(f"fontSize must be {MIN_FONT_SIZE:g} to {MAX_FONT_SIZE:g} points.")
+        # Half points only: what the dialog's stepper offers.
+        options["fontSize"] = round(float(size) / FONT_SIZE_STEP) * FONT_SIZE_STEP
         for name in _SWITCHES:
             value = params.get(name, options[name])
             if not isinstance(value, bool):
@@ -362,6 +372,7 @@ class PrintPreviewService:
             "paper": PAPERS[options["paper"]],
             "lang": self._language() or "en",
             "fonts": "|".join(self._font_stack(options["font"])),
+            "text_size": f"{options['fontSize']:g}",
         }
         for name in _SWITCHES:
             inputs[_SYS_INPUT_NAMES[name]] = "1" if options[name] else "0"

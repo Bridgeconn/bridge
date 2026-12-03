@@ -49,7 +49,7 @@ def test_a_preview_sets_the_open_book_and_writes_nothing_to_the_project(tmp_path
     assert done["bookId"] == "PSA" and done["chapters"] == 2 and done["verses"] == 5
     assert done["pages"] >= 2 and round(done["pageWidth"]) == 595 and round(done["pageHeight"]) == 842  # A4
     assert done["options"] == {
-        "columns": 1, "paper": "a4", "font": "", "hyphenation": True, "hyphenMark": "hyphen",
+        "columns": 1, "paper": "a4", "font": "", "fontSize": 9.0, "hyphenation": True, "hyphenMark": "hyphen",
         "letterSpacing": False, "footnotes": True,
         "crossrefs": True, "pageNumbers": True, "verseNumbers": True, "dropCaps": True,
     }
@@ -78,12 +78,13 @@ def test_a_preview_sets_the_open_book_and_writes_nothing_to_the_project(tmp_path
 def test_each_option_reaches_the_typesetter(tmp_path, project):
     engine = _engine(tmp_path, project)
     done = _preview(engine, columns=2, paper="letter", footnotes=False, crossrefs=False,
-                    pageNumbers=False, verseNumbers=False, dropCaps=False, hyphenation=False, letterSpacing=True)
+                    pageNumbers=False, verseNumbers=False, dropCaps=False, hyphenation=False, letterSpacing=True,
+                    fontSize=10.5)
     assert done["state"] == "succeeded", done
     assert round(done["pageWidth"]) == 612 and round(done["pageHeight"]) == 792  # US Letter
     job = json.loads(next((tmp_path / "appdata" / "print-preview").rglob("job.json")).read_text(encoding="utf-8"))
     assert job["sysInputs"] == {
-        "columns": "2", "paper": "us-letter", "lang": "en", "fonts": "Libertinus Serif",
+        "columns": "2", "paper": "us-letter", "lang": "en", "fonts": "Libertinus Serif", "text_size": "10.5",
         "hyphenate": "0", "tracking": "1", "footnotes": "0", "crossrefs": "0", "page_numbers": "0",
         "verse_numbers": "0", "drop_caps": "0",
     }
@@ -91,7 +92,8 @@ def test_each_option_reaches_the_typesetter(tmp_path, project):
     assert _preview(engine, hyphenation=True)["options"]["hyphenation"] is True
     job = json.loads(next((tmp_path / "appdata" / "print-preview").rglob("job.json")).read_text(encoding="utf-8"))
     assert job["sysInputs"]["hyphenate"] == "1"
-    for bad in ({"columns": 3}, {"paper": "a5"}, {"footnotes": "yes"}, {"font": "A|B"}, {"hyphenMark": "dash"}):
+    for bad in ({"columns": 3}, {"paper": "a5"}, {"footnotes": "yes"}, {"font": "A|B"}, {"hyphenMark": "dash"},
+                {"fontSize": 40}, {"fontSize": "12"}, {"fontSize": True}):
         refused = call(engine, "printPreview.start", bad)
         assert refused["success"] is False and refused["error"]["code"] == "project_error", (bad, refused)
 
